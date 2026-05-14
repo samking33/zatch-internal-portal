@@ -10,6 +10,7 @@ import {
 
 const SESSION_PROXY_URL = '';
 const ADMIN_PROXY_URL = '/api/admin';
+const ORDERS_PROXY_URL = '/api/orders';
 
 type ApiClientInit = RequestInit & {
   requireAuth?: boolean;
@@ -32,6 +33,23 @@ const normalizeAdminProxyPath = (path: string): string => {
   return search ? `${resolvedPath}?${search}` : resolvedPath;
 };
 
+const normalizeOrdersProxyPath = (path: string): string => {
+  const trimmedPath = path.trim();
+
+  if (!trimmedPath) {
+    return '';
+  }
+
+  const [pathname = '', search = ''] = trimmedPath.split('?');
+  const normalizedPathname = pathname
+    .replace(/^\/?api\/v1\/orders\/?/i, '')
+    .replace(/^\/+/, '');
+
+  const resolvedPath = normalizedPathname ? `/${normalizedPathname}` : '';
+
+  return search ? `${resolvedPath}?${search}` : resolvedPath;
+};
+
 export const apiClient = async <T = unknown>(
   path: string,
   init: ApiClientInit = {},
@@ -43,6 +61,34 @@ export const apiClient = async <T = unknown>(
   }
 
   const response = await fetch(`${ADMIN_PROXY_URL}${normalizeAdminProxyPath(path)}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+
+  const payload = await parseJsonResponse(response);
+
+  if (!response.ok || payload.success === false) {
+    throw new Error(getApiErrorMessage(payload, 'Request failed'));
+  }
+
+  return {
+    success: true,
+    data: payload as T,
+  };
+};
+
+export const ordersApiClient = async <T = unknown>(
+  path: string,
+  init: ApiClientInit = {},
+): Promise<ApiSuccessResponse<T>> => {
+  const headers = new Headers(init.headers);
+
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(`${ORDERS_PROXY_URL}${normalizeOrdersProxyPath(path)}`, {
     ...init,
     headers,
     credentials: 'include',

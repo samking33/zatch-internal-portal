@@ -20,7 +20,7 @@ const getAvailableActions = (seller: AdminSeller): SellerAction[] => {
   const normalizedStatus = seller.sellerStatus.toLowerCase();
   const isActive = seller.active !== false;
 
-  if (normalizedStatus === 'pending') {
+  if (normalizedStatus === 'pending' || normalizedStatus === 'rejected') {
     return ['approve', 'reject'];
   }
 
@@ -28,7 +28,11 @@ const getAvailableActions = (seller: AdminSeller): SellerAction[] => {
     return ['suspend'];
   }
 
-  return ['activate'];
+  if (normalizedStatus === 'approved' || normalizedStatus === 'active') {
+    return ['activate'];
+  }
+
+  return [];
 };
 
 export const SellerStatusActions = ({

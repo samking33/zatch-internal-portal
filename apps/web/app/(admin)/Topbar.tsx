@@ -40,7 +40,7 @@ export const Topbar = ({ onMenuToggle }: { onMenuToggle: () => void }) => {
           <div className="hidden text-right sm:block">
             <div className="text-sm font-semibold text-primary">{user.username}</div>
             <div className="mt-1 text-xs text-secondary">
-              {user.phone ? `+${user.countryCode.replace('+', '')} ${user.phone}` : ''}
+              {[user.countryCode, user.phone].filter(Boolean).join(' ')}
             </div>
           </div>
         </div>

@@ -4,18 +4,25 @@ import { DataTable } from '../../../../components/DataTable';
 import { MetricStrip } from '../../../../components/MetricStrip';
 import { PageHeader } from '../../../../components/PageHeader';
 import { StatusBadge } from '../../../../components/StatusBadge';
+import { SellerClearedAction } from '../../../../features/orders/SellerClearedAction';
 import { SellerStatusActions } from '../../../../features/sellers/SellerStatusActions';
-import { fetchOrderPage, fetchSellerDetail, fetchSellerSettlement } from '../../../../lib/admin-data';
+import {
+  fetchOrderPage,
+  fetchSellerDetail,
+  fetchSellerOrderGroup,
+  fetchSellerSettlement,
+} from '../../../../lib/admin-data';
 import { formatCurrency } from '../../../../lib/admin-api';
 import { formatFullDateTime } from '../../../../lib/format';
 
 const SellerDetailPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params;
 
-  const [seller, sellerOrders, sellerSettlement] = await Promise.all([
+  const [seller, sellerOrders, sellerSettlement, sellerOrderGroup] = await Promise.all([
     fetchSellerDetail(id),
     fetchOrderPage({ sellerId: id, limit: 5 }),
     fetchSellerSettlement(id),
+    fetchSellerOrderGroup(id).catch(() => null),
   ]);
 
   const settlementPending = sellerSettlement.summary.totalPending;
@@ -172,14 +179,18 @@ const SellerDetailPage = async ({ params }: { params: Promise<{ id: string }> })
                     <div className="mt-2 break-all text-xs text-secondary">
                       {document.publicId || 'No public id'}
                     </div>
-                    <a
-                      href={document.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-4 inline-flex text-sm font-semibold text-brand hover:text-blue-700"
-                    >
-                      Open document
-                    </a>
+                    {document.url ? (
+                      <a
+                        href={document.url}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="mt-4 inline-flex text-sm font-semibold text-brand hover:text-blue-700"
+                      >
+                        Open document
+                      </a>
+                    ) : (
+                      <span className="mt-4 inline-flex text-sm text-secondary">No URL available</span>
+                    )}
                   </article>
                 ))}
               </div>
@@ -289,6 +300,47 @@ const SellerDetailPage = async ({ params }: { params: Promise<{ id: string }> })
               View seller settlements
             </Link>
           </section>
+
+          {sellerOrderGroup !== null ? (
+            <section className="card-shell card-padding">
+              <div className="label-meta">Order reconciliation</div>
+              <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
+                Cleared status
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-secondary">
+                Mark this seller&apos;s orders as financially cleared once reconciliation is complete.
+              </p>
+              <div className="mt-5 space-y-4 text-sm">
+                <div className="table-secondary-row">
+                  <div className="label-meta">Current status</div>
+                  <div className="mt-2">
+                    <StatusBadge
+                      status={sellerOrderGroup.isCleared ? 'cleared' : 'uncleared'}
+                    />
+                  </div>
+                </div>
+                {sellerOrderGroup.clearedAt ? (
+                  <div className="table-secondary-row">
+                    <div className="label-meta">Cleared at</div>
+                    <div className="mt-2 text-primary">
+                      {formatFullDateTime(sellerOrderGroup.clearedAt)}
+                    </div>
+                  </div>
+                ) : null}
+                <div className="table-secondary-row">
+                  <div className="label-meta">Orders in group</div>
+                  <div className="mt-2 text-primary">{sellerOrderGroup.orderCount}</div>
+                </div>
+              </div>
+              <div className="mt-4">
+                <SellerClearedAction
+                  sellerId={seller.id}
+                  sellerName={seller.username}
+                  isCleared={sellerOrderGroup.isCleared}
+                />
+              </div>
+            </section>
+          ) : null}
         </aside>
       </div>
     </section>

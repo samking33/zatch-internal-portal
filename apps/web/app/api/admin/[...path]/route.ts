@@ -24,9 +24,13 @@ const jsonError = (message: string, status: number): NextResponse =>
   );
 
 const normalizeUpstreamPath = (path: string[]): string => {
-  const joinedPath = path.join('/').replace(/^\/+/, '');
+  const sanitizedPath = path
+    .map((segment) => segment.replace(/\.\./g, ''))
+    .filter(Boolean)
+    .join('/')
+    .replace(/^\/+/, '');
 
-  return joinedPath.replace(/^api\/v1\/admin\/?/i, '');
+  return sanitizedPath.replace(/^api\/v1\/admin\/?/i, '');
 };
 
 const proxyRequest = async (request: NextRequest, context: RouteContext): Promise<NextResponse> => {
@@ -66,11 +70,18 @@ const proxyRequest = async (request: NextRequest, context: RouteContext): Promis
   }
 
   let upstream: Response;
+  const timeoutController = new AbortController();
+  const timeoutId = setTimeout(() => timeoutController.abort(), 30_000);
 
   try {
-    upstream = await fetch(upstreamUrl, upstreamInit);
-  } catch {
+    upstream = await fetch(upstreamUrl, { ...upstreamInit, signal: timeoutController.signal });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      return jsonError('Upstream request timed out', 504);
+    }
     return jsonError('Upstream request failed', 502);
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   const responseText = await upstream.text();

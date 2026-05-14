@@ -266,58 +266,75 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
             header: 'Action',
             className: 'min-w-[190px]',
             priority: 'action',
-            render: (item) => (
-              <div className="flex items-center justify-end gap-2">
-                {item.status === 'hold' ? (
-                  <button
-                    type="button"
-                    className="btn-ghost px-3 text-xs"
-                    onClick={() => setActionState({ type: 'release', payout: item })}
-                  >
-                    Release
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-success px-3 text-xs"
-                    onClick={() => setActionState({ type: 'approve', payout: item })}
-                  >
-                    Approve
-                  </button>
-                )}
-                <OverflowMenu>
-                  {item.orderId ? (
-                    <Link href={`/orders/${item.orderId}`} className="menu-action">
-                      Open order
-                    </Link>
-                  ) : null}
-                  {item.status === 'hold' ? (
+            render: (item) => {
+              const isTerminal = ['paid', 'failed'].includes(item.status);
+              const isHeld = item.status === 'hold';
+              const isPending = item.status === 'pending';
+
+              return (
+                <div className="flex items-center justify-end gap-2">
+                  {isHeld ? (
                     <button
                       type="button"
-                      className="menu-action"
+                      className="btn-ghost px-3 text-xs"
                       onClick={() => setActionState({ type: 'release', payout: item })}
                     >
-                      Release payout
+                      Release
                     </button>
-                  ) : (
+                  ) : isPending ? (
                     <button
                       type="button"
-                      className="menu-action-success"
+                      className="btn-success px-3 text-xs"
                       onClick={() => setActionState({ type: 'approve', payout: item })}
                     >
-                      Approve payout
+                      Approve
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="menu-action-danger"
-                    onClick={() => setActionState({ type: 'hold', payout: item })}
-                  >
-                    Put on hold
-                  </button>
-                </OverflowMenu>
-              </div>
-            ),
+                  ) : null}
+                  <OverflowMenu>
+                    {item.orderId ? (
+                      <Link href={`/orders/${item.orderId}`} className="menu-action">
+                        Open order
+                      </Link>
+                    ) : null}
+                    {isHeld ? (
+                      <>
+                        <button
+                          type="button"
+                          className="menu-action"
+                          onClick={() => setActionState({ type: 'release', payout: item })}
+                        >
+                          Release payout
+                        </button>
+                        <button
+                          type="button"
+                          className="menu-action-success"
+                          onClick={() => setActionState({ type: 'approve', payout: item })}
+                        >
+                          Approve payout
+                        </button>
+                      </>
+                    ) : isTerminal ? null : (
+                      <>
+                        <button
+                          type="button"
+                          className="menu-action-success"
+                          onClick={() => setActionState({ type: 'approve', payout: item })}
+                        >
+                          Approve payout
+                        </button>
+                        <button
+                          type="button"
+                          className="menu-action-danger"
+                          onClick={() => setActionState({ type: 'hold', payout: item })}
+                        >
+                          Put on hold
+                        </button>
+                      </>
+                    )}
+                  </OverflowMenu>
+                </div>
+              );
+            },
           },
         ]}
       />

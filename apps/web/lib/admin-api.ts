@@ -187,8 +187,7 @@ export const pickRecord = (value: unknown, paths: string[]): Record<string, unkn
   getRecord(firstDefined(value, paths));
 
 export const getAdminApiUrl = (): string => {
-  const envValue =
-    process.env.ADMIN_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? DEFAULT_ADMIN_API_URL;
+  const envValue = process.env.ADMIN_API_URL ?? DEFAULT_ADMIN_API_URL;
 
   return envValue.replace(/\/+$/, '');
 };
@@ -379,12 +378,25 @@ export const canAccessPortal = (user: AdminSessionUser): boolean =>
 export const canManageAdmins = (user: AdminSessionUser): boolean =>
   user.role === 'super_admin';
 
+const sanitizeDocumentUrl = (value: string): string => {
+  if (!value) return '';
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return value;
+    }
+  } catch {
+    // not a valid absolute URL
+  }
+  return '';
+};
+
 const normalizeDocument = (value: unknown): AdminDocument => {
   const record = getRecord(value);
 
   return {
     type: toStringValue(firstDefined(record, ['type'])) || 'document',
-    url: toStringValue(firstDefined(record, ['url'])),
+    url: sanitizeDocumentUrl(toStringValue(firstDefined(record, ['url']))),
     publicId: toStringValue(firstDefined(record, ['public_id', 'publicId'])),
   };
 };
@@ -537,6 +549,71 @@ export const normalizePayout = (value: unknown): AdminPayout => {
     paidAt: toStringValue(firstDefined(record, ['paidAt'])),
     raw: record,
   };
+};
+
+export type SellerOrderGroup = {
+  sellerId: string;
+  sellerName: string;
+  businessName: string;
+  phone: string;
+  email: string;
+  orderCount: number;
+  totalAmount: number;
+  isCleared: boolean;
+  clearedAt: string;
+  orders: AdminOrder[];
+  raw: Record<string, unknown>;
+};
+
+export const normalizeSellerOrderGroup = (value: unknown): SellerOrderGroup => {
+  const record = getRecord(value);
+  const sellerProfile = getRecord(firstDefined(record, ['sellerProfile']));
+  const orders = getArray(firstDefined(record, ['orders', 'orderList', 'orderDetails']));
+  const orderCount =
+    toNumberValue(firstDefined(record, ['orderCount', 'totalOrders'])) || orders.length;
+  const totalAmount = toNumberValue(
+    firstDefined(record, ['totalAmount', 'totalRevenue', 'revenue', 'total']),
+  );
+
+  return {
+    sellerId: toStringValue(firstDefined(record, ['_id', 'id', 'sellerId'])),
+    sellerName:
+      toStringValue(firstDefined(record, ['username', 'name'])) || 'Unknown seller',
+    businessName:
+      toStringValue(firstDefined(sellerProfile, ['businessName'])) ||
+      toStringValue(firstDefined(record, ['businessName'])) ||
+      'Not provided',
+    phone: toStringValue(firstDefined(record, ['phone'])),
+    email: toStringValue(firstDefined(record, ['email'])),
+    orderCount,
+    totalAmount,
+    isCleared: toBooleanValue(firstDefined(record, ['isCleared', 'cleared'])),
+    clearedAt: toStringValue(firstDefined(record, ['clearedAt'])),
+    orders: orders.map(normalizeOrder),
+    raw: record,
+  };
+};
+
+export const normalizeSellerOrderGroupList = (
+  payload: Record<string, unknown>,
+): SellerOrderGroup[] => {
+  const dataValue = getValueAtPath(payload, 'data');
+  if (Array.isArray(dataValue)) {
+    return dataValue.map(normalizeSellerOrderGroup);
+  }
+
+  const items = getArray(
+    firstDefined(payload, [
+      'data.sellers',
+      'sellers',
+      'data.groups',
+      'groups',
+      'data.items',
+      'items',
+    ]),
+  );
+
+  return items.map(normalizeSellerOrderGroup);
 };
 
 export const normalizeAdminAccount = (value: unknown): AdminAccount => {

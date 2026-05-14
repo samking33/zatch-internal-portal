@@ -123,9 +123,9 @@ export const DataTable = <T,>({
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="min-w-0">
             {title ? <div className={`table-kicker ${tableToneClass[tone].kicker}`}>{title}</div> : null}
-          {description ? <div className="mt-2 text-sm leading-6 text-secondary">{description}</div> : null}
-          {legend ? <div className="mt-3 flex flex-wrap items-center gap-2">{legend}</div> : null}
-        </div>
+            {description ? <div className="mt-2 text-sm leading-6 text-secondary">{description}</div> : null}
+            {legend ? <div className="mt-3 flex flex-wrap items-center gap-2">{legend}</div> : null}
+          </div>
         {(resultCount || actions) ? (
           <div className="flex flex-wrap items-center gap-2 xl:justify-end">
             {resultCount ? <div className="filter-chip">{resultCount}</div> : null}

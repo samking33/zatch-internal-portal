@@ -83,6 +83,19 @@ export const navConfig: NavItem[] = [
   {
     section: 'OPERATIONS',
     tone: 'operations',
+    title: 'Seller Orders',
+    href: '/orders/by-seller',
+    description: 'Orders grouped by seller with cleared-status reconciliation.',
+    icon: 'orders',
+    context: 'Track order groups per seller and mark sellers as financially cleared for reconciliation.',
+    primaryAction: {
+      label: 'View seller groups',
+      href: '/orders/by-seller',
+    },
+  },
+  {
+    section: 'OPERATIONS',
+    tone: 'operations',
     title: 'Settlements',
     href: '/settlements',
     description: 'Approve, hold, and monitor seller payouts.',

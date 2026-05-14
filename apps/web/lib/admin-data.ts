@@ -6,6 +6,7 @@ import {
   type AdminPayout,
   type AdminProduct,
   type AdminSeller,
+  type SellerOrderGroup,
   buildSearchParams,
   formatCurrency,
   normalizeAdminAccount,
@@ -18,6 +19,7 @@ import {
   normalizeProductList,
   normalizeSeller,
   normalizeSellerList,
+  normalizeSellerOrderGroupList,
   normalizeStatsRecord,
   pickFirstValue,
 } from './admin-api';
@@ -595,6 +597,26 @@ export const fetchRecentOrders = async (): Promise<AdminOrder[]> => {
 export const fetchRecentSellers = async (): Promise<AdminSeller[]> => {
   const sellers = await fetchSellerPage({ limit: 8 });
   return sellers.items;
+};
+
+export const fetchOrdersGroupedBySeller = async (): Promise<SellerOrderGroup[]> => {
+  const payload = await getPayload('/api/v1/orders/grouped-by-seller');
+  return normalizeSellerOrderGroupList(payload);
+};
+
+export const fetchOrdersV1 = async (
+  params: Record<string, QueryValue> = {},
+): Promise<AdminListResult<AdminOrder> & { stats: Record<string, unknown> }> => {
+  const payload = await getPayload(buildPath('/api/v1/orders', params));
+  const list = normalizeOrderList(payload);
+  return { ...list, stats: normalizeStatsRecord(payload) };
+};
+
+export const fetchSellerOrderGroup = async (
+  sellerId: string,
+): Promise<SellerOrderGroup | null> => {
+  const groups = await fetchOrdersGroupedBySeller().catch(() => []);
+  return groups.find((g) => g.sellerId === sellerId) ?? null;
 };
 
 export const fetchAllSellers = async (): Promise<AdminSeller[]> => {

@@ -100,11 +100,14 @@ const OrdersPage = async ({ searchParams }: OrdersPageProps) => {
         }
         actions={
           <>
-            <Link href="/orders/insights?timeRange=month" className="btn-ghost px-4">
-              View order insights
+            <Link href="/orders/by-seller" className="btn-ghost px-4">
+              View by seller
             </Link>
-            <Link href="/orders" className="btn-primary px-4">
-              Open order ledger
+            <Link href="/orders/insights?timeRange=month" className="btn-ghost px-4">
+              Order insights
+            </Link>
+            <Link href="/orders?status=pending" className="btn-primary px-4">
+              Review pending orders
             </Link>
           </>
         }
@@ -224,6 +227,7 @@ const OrdersPage = async ({ searchParams }: OrdersPageProps) => {
             {paymentStatus ? <span className="filter-chip">Payment: {paymentStatus}</span> : null}
             {orderType ? <span className="filter-chip">Type: {orderType}</span> : null}
             {search ? <span className="filter-chip">Search: {search}</span> : null}
+            {sellerId ? <span className="filter-chip">Seller: {sellerId}</span> : null}
             {startDate && endDate ? <span className="filter-chip">{startDate} to {endDate}</span> : null}
           </>
         }

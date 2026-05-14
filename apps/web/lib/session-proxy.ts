@@ -45,11 +45,21 @@ const clearSessionCookies = (response: NextResponse): NextResponse => {
 };
 
 export const createSessionLoginResponse = async (request: NextRequest): Promise<NextResponse> => {
-  const body = (await request.json()) as {
-    phone?: string;
-    countryCode?: string;
-    password?: string;
+  const rawBody = (await request.json()) as Record<string, unknown>;
+  const body = {
+    phone: typeof rawBody.phone === 'string' ? rawBody.phone.trim() : undefined,
+    countryCode: typeof rawBody.countryCode === 'string' ? rawBody.countryCode.trim() : undefined,
+    password: typeof rawBody.password === 'string' ? rawBody.password : undefined,
   };
+
+  if (!body.phone || !body.password) {
+    return applyNoStore(
+      NextResponse.json(
+        { success: false, error: 'Phone and password are required' } satisfies ApiErrorResponse,
+        { status: 400 },
+      ),
+    );
+  }
 
   const upstream = await fetch(`${getAdminApiUrl()}/api/v1/admin/login`, {
     method: 'POST',

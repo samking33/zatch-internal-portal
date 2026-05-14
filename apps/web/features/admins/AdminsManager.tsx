@@ -262,7 +262,7 @@ export const AdminsManager = ({ admins }: AdminsManagerProps) => {
         description="Provision a new operational admin account using the documented super-admin endpoint."
         confirmLabel="Create Ops Admin"
         onConfirm={handleCreate}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => { setCreateOpen(false); setError(null); }}
         loading={isPending}
       >
         <div className="grid gap-3">
@@ -316,7 +316,7 @@ export const AdminsManager = ({ admins }: AdminsManagerProps) => {
         }
         confirmLabel={toggleTarget?.active ? 'Deactivate Admin' : 'Activate Admin'}
         onConfirm={handleToggle}
-        onCancel={() => setToggleTarget(null)}
+        onCancel={() => { setToggleTarget(null); setError(null); }}
         loading={isPending}
         tone={toggleTarget?.active ? 'reject' : 'approve'}
       >

@@ -76,6 +76,16 @@ const statusToneMap: Record<string, { quiet: string; emphasis: string; dot: stri
     emphasis: 'border-transparent bg-[var(--tone-administration)] text-white',
     dot: 'bg-[var(--tone-administration)]',
   },
+  cleared: {
+    quiet: 'border-emerald-200 bg-emerald-50/90 text-emerald-900',
+    emphasis: 'border-transparent bg-[color:var(--metric-positive)] text-white',
+    dot: 'bg-[color:var(--metric-positive)]',
+  },
+  uncleared: {
+    quiet: 'border-amber-200 bg-amber-50/90 text-amber-900',
+    emphasis: 'border-transparent bg-[color:var(--metric-warning)] text-white',
+    dot: 'bg-[color:var(--metric-warning)]',
+  },
 };
 
 export const StatusBadge = ({
