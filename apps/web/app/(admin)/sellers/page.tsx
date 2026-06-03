@@ -51,16 +51,10 @@ const SellersPage = async ({ searchParams }: SellersPageProps) => {
   return (
     <section className="space-y-5">
       <PageHeader
-        eyebrow="Seller Review"
+        eyebrow="Sellers"
         title="Sellers"
-        description="Work through onboarding decisions quickly, with the queue, contact context, and escalation actions kept close together."
+        description="Approve, reject, or suspend seller accounts."
         tone="review"
-        legend={
-          <>
-            <span className="filter-chip-active">Review workflow</span>
-            <span className="filter-chip">Contact and KYC context stay collapsed until needed</span>
-          </>
-        }
         actions={
           <Link href="/sellers?status=pending" className="btn-primary px-4">
             Open pending queue
@@ -68,14 +62,14 @@ const SellersPage = async ({ searchParams }: SellersPageProps) => {
         }
         insight={
           <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-warning)]">Queue depth</div>
+            <div className="chart-meta text-[color:var(--metric-warning)]">Pending review</div>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div>
                 <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
                   {sellerCounts.pending}
                 </div>
                 <div className="mt-2 text-sm text-secondary">
-                  sellers are still waiting for a first review decision
+                  sellers need a decision
                 </div>
               </div>
               <span className="command-badge">{sellerCounts.approved} approved</span>
@@ -165,15 +159,9 @@ const SellersPage = async ({ searchParams }: SellersPageProps) => {
       <DataTable
         data={sellerResult.items}
         getRowKey={(item) => item.id}
-        title="Seller records"
-        description={`${sellerResult.pagination.total} sellers available from the admin seller endpoints.`}
+        title="Sellers"
+        description={`${sellerResult.pagination.total} sellers`}
         tone="review"
-        legend={
-          <>
-            <span className="filter-chip-active">Pending rows are highlighted</span>
-            <span className="filter-chip">Actions stay pinned to the right edge</span>
-          </>
-        }
         resultCount={`Page ${sellerResult.pagination.page} of ${sellerResult.pagination.totalPages}`}
         density="compact"
         stickyLastColumn
@@ -192,7 +180,7 @@ const SellersPage = async ({ searchParams }: SellersPageProps) => {
         emptyState={
           <EmptyState
             title="No sellers found"
-            description="Try a different search or status filter to widen the result set."
+            description="No sellers match your filters."
           />
         }
         footer={

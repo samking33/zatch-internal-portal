@@ -28,20 +28,14 @@ const SellerOrdersPage = async () => {
   return (
     <section className="space-y-5">
       <PageHeader
-        eyebrow="Fulfillment"
+        eyebrow="Orders"
         title="Seller Orders"
-        description="Orders grouped by seller. Mark sellers as cleared once their orders have been financially reconciled."
+        description="Orders grouped by seller. Mark sellers cleared once payment is settled."
         tone="fulfillment"
-        legend={
-          <>
-            <span className="filter-chip-active">Grouped by seller</span>
-            <span className="filter-chip">Cleared status tracks financial reconciliation</span>
-          </>
-        }
         actions={
           <>
             <Link href="/orders" className="btn-ghost px-4">
-              Order ledger
+              All orders
             </Link>
             <Link href="/orders/insights?timeRange=month" className="btn-primary px-4">
               Order insights
@@ -50,14 +44,14 @@ const SellerOrdersPage = async () => {
         }
         insight={
           <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-brand)]">Reconciliation posture</div>
+            <div className="chart-meta text-[color:var(--metric-brand)]">Uncleared sellers</div>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div>
                 <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
                   {unclearedCount}
                 </div>
                 <div className="mt-2 text-sm text-secondary">
-                  sellers have uncleared orders pending reconciliation
+                  sellers have uncleared orders
                 </div>
               </div>
               <span className="command-badge">{clearedCount} cleared</span>
@@ -77,13 +71,13 @@ const SellerOrdersPage = async () => {
           {
             label: 'Cleared',
             value: clearedCount,
-            helper: 'Sellers fully reconciled',
+            helper: 'Payment settled',
             tone: 'positive',
           },
           {
             label: 'Uncleared',
             value: unclearedCount,
-            helper: 'Awaiting reconciliation',
+            helper: 'Payment not yet settled',
             tone: 'warning',
           },
           {
@@ -98,15 +92,9 @@ const SellerOrdersPage = async () => {
       <DataTable
         data={groups}
         getRowKey={(item) => item.sellerId}
-        title="Seller order groups"
-        description="Orders grouped by seller from the grouped-by-seller endpoint. Toggle cleared status to record financial reconciliation."
+        title="Seller orders"
+        description="Toggle cleared status once a seller's payment has been settled."
         tone="fulfillment"
-        legend={
-          <>
-            <span className="filter-chip-active">Green rows are cleared</span>
-            <span className="filter-chip">Amber rows are awaiting reconciliation</span>
-          </>
-        }
         resultCount={`${groups.length} seller groups`}
         density="compact"
         stickyLastColumn
@@ -127,7 +115,7 @@ const SellerOrdersPage = async () => {
         emptyState={
           <EmptyState
             title="No seller order groups returned"
-            description="The grouped-by-seller endpoint did not return any data. Check the upstream API or try again."
+            description="No seller order groups found."
           />
         }
         columns={[

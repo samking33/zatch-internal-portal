@@ -63,7 +63,7 @@ const OrderInsightsPage = async ({ searchParams }: OrderInsightsPageProps) => {
       <PageHeader
         eyebrow="Orders"
         title="Order Insights"
-        description="Compare today, month, and year order performance from the dedicated stats endpoints, then move straight into the order ledger when something needs attention."
+        description="Order stats by time period."
         tone="fulfillment"
         legend={
           <>
@@ -81,7 +81,7 @@ const OrderInsightsPage = async ({ searchParams }: OrderInsightsPageProps) => {
         actions={
           <>
             <Link href="/orders" className="btn-ghost px-4">
-              Open order ledger
+              All orders
             </Link>
             <Link href="/orders?status=pending" className="btn-primary px-4">
               Review pending orders
@@ -151,13 +151,13 @@ const OrderInsightsPage = async ({ searchParams }: OrderInsightsPageProps) => {
           data={selectedStatusBreakdown}
           getRowKey={(item) => item.status}
           title="Status breakdown"
-          description={`Status counts returned by the ${rangeLabelMap[activeTimeRange].toLowerCase()} stats route.`}
+          description={`Order status breakdown — ${rangeLabelMap[activeTimeRange].toLowerCase()}.`}
           tone="fulfillment"
           density="compact"
           emptyState={
             <EmptyState
               title="No status data returned"
-              description="The selected order stats window did not include a status breakdown."
+              description="No status breakdown available for this period."
             />
           }
           columns={[
@@ -183,7 +183,7 @@ const OrderInsightsPage = async ({ searchParams }: OrderInsightsPageProps) => {
               render: (item) => (
                 <div className="flex justify-end">
                   <Link href={`/orders?status=${item.status}`} className="btn-ghost px-3 text-xs">
-                    Open ledger
+                    View orders
                   </Link>
                 </div>
               ),
@@ -195,13 +195,13 @@ const OrderInsightsPage = async ({ searchParams }: OrderInsightsPageProps) => {
           data={selectedTopSellers}
           getRowKey={(item) => item.id || item.username}
           title="Top sellers"
-          description={`Top seller performance returned by the ${rangeLabelMap[activeTimeRange].toLowerCase()} stats route.`}
+          description={`Top sellers by revenue — ${rangeLabelMap[activeTimeRange].toLowerCase()}.`}
           tone="fulfillment"
           density="compact"
           emptyState={
             <EmptyState
               title="No seller performance returned"
-              description="The selected order stats window did not include top seller data."
+              description="No top seller data available for this period."
             />
           }
           columns={[

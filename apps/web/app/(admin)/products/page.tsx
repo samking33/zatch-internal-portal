@@ -56,16 +56,10 @@ const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
   return (
     <section className="space-y-5">
       <PageHeader
-        eyebrow="Catalog Control"
+        eyebrow="Products"
         title="Products"
-        description="Keep the catalog clean and searchable without pushing every product detail into the default scan path."
+        description="Review and manage product listings."
         tone="catalog"
-        legend={
-          <>
-            <span className="filter-chip-active">Catalog governance</span>
-            <span className="filter-chip">Stock and seller context stay visible without cluttering the row</span>
-          </>
-        }
         actions={
           <Link href="/products?status=active" className="btn-primary px-4">
             View active catalog
@@ -73,14 +67,14 @@ const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
         }
         insight={
           <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta tone-operations">Catalog posture</div>
+            <div className="chart-meta tone-operations">Active products</div>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div>
                 <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
                   {stats.activeProducts}
                 </div>
                 <div className="mt-2 text-sm text-secondary">
-                  products are currently active in the live catalog
+                  products are live
                 </div>
               </div>
               <span className="command-badge">{stats.draftProducts} draft</span>
@@ -181,14 +175,8 @@ const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
         data={products.items}
         getRowKey={(item) => item.id}
         title="Product inventory"
-        description={`${products.pagination.total} products returned by the admin product routes.`}
+        description={`${products.pagination.total} products`}
         tone="catalog"
-        legend={
-          <>
-            <span className="filter-chip-active">Live products stay green</span>
-            <span className="filter-chip">Pending or inactive rows get stronger separation</span>
-          </>
-        }
         resultCount={`Page ${products.pagination.page} of ${products.pagination.totalPages}`}
         density="compact"
         stickyLastColumn
@@ -206,7 +194,7 @@ const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
         emptyState={
           <EmptyState
             title="No products found"
-            description="Adjust the status, category, or search filters to find more products."
+            description="No products match your filters."
           />
         }
         footer={

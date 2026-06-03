@@ -88,16 +88,10 @@ const OrdersPage = async ({ searchParams }: OrdersPageProps) => {
   return (
     <section className="space-y-5">
       <PageHeader
-        eyebrow="Fulfillment"
+        eyebrow="Orders"
         title="Orders"
-        description="Scan the order ledger quickly, then dive deeper only where payment, fulfillment, or seller context demands it."
+        description="View and filter all orders."
         tone="fulfillment"
-        legend={
-          <>
-            <span className="filter-chip-active">Fulfillment visibility</span>
-            <span className="filter-chip">Payment and delivery context stay close to the row</span>
-          </>
-        }
         actions={
           <>
             <Link href="/orders/by-seller" className="btn-ghost px-4">
@@ -113,14 +107,14 @@ const OrdersPage = async ({ searchParams }: OrdersPageProps) => {
         }
         insight={
           <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-brand)]">Flow pressure</div>
+            <div className="chart-meta text-[color:var(--metric-brand)]">Pending orders</div>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div>
                 <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
                   {stats.pendingOrders}
                 </div>
                 <div className="mt-2 text-sm text-secondary">
-                  orders are still waiting inside the fulfillment pipeline
+                  orders are pending
                 </div>
               </div>
               <span className="command-badge">{deliveredCount} delivered</span>
@@ -236,15 +230,9 @@ const OrdersPage = async ({ searchParams }: OrdersPageProps) => {
       <DataTable
         data={orders.items}
         getRowKey={(item) => item.id}
-        title="Order ledger"
-        description={`${orders.pagination.total} orders returned by the admin order APIs.`}
+        title="Orders"
+        description={`${orders.pagination.total} orders`}
         tone="fulfillment"
-        legend={
-          <>
-            <span className="filter-chip-active">Exception rows surface in amber or red</span>
-            <span className="filter-chip">Payment detail stays visible below the main row</span>
-          </>
-        }
         resultCount={`Page ${orders.pagination.page} of ${orders.pagination.totalPages}`}
         density="compact"
         stickyLastColumn
@@ -262,7 +250,7 @@ const OrdersPage = async ({ searchParams }: OrdersPageProps) => {
         emptyState={
           <EmptyState
             title="No orders found"
-            description="Try broadening the filters to inspect more order activity."
+            description="No orders match your filters."
           />
         }
         footer={

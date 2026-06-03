@@ -45,14 +45,8 @@ const SettlementsPage = async ({ searchParams }: SettlementsPageProps) => {
       <PageHeader
         eyebrow="Settlements"
         title="Settlements"
-        description="Work the payout queue with cleaner focus on approvals, holds, and seller-level payout context."
+        description="Approve, hold, and pay out seller settlements."
         tone="finance"
-        legend={
-          <>
-            <span className="filter-chip-active">Finance workflow</span>
-            <span className="filter-chip">Bulk approvals stay elevated but controlled</span>
-          </>
-        }
         actions={
           <>
             <Link href="/settlements/overview" className="btn-ghost px-4">
@@ -65,14 +59,14 @@ const SettlementsPage = async ({ searchParams }: SettlementsPageProps) => {
         }
         insight={
           <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-positive)]">Settlement posture</div>
+            <div className="chart-meta text-[color:var(--metric-positive)]">Pending payouts</div>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div>
                 <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
                   {payoutSummary.pending.count}
                 </div>
                 <div className="mt-2 text-sm text-secondary">
-                  payouts are still waiting for a finance decision
+                  payouts need approval
                 </div>
               </div>
               <span className="command-badge">{payoutSummary.paid.count} paid</span>

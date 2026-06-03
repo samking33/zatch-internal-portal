@@ -15,17 +15,11 @@ const ProductDetailPage = async ({ params }: { params: Promise<{ id: string }> }
   return (
     <section className="space-y-5">
       <PageHeader
-        eyebrow="Product Detail"
+        eyebrow="Product"
         title={product.name}
-        description="Inspect the product payload, seller context, and asset set before changing listing status."
+        description="Product details, images, and status controls."
         badge={<StatusBadge status={product.status} />}
         tone="catalog"
-        legend={
-          <>
-            <span className="filter-chip-active">Catalog governance record</span>
-            <span className="filter-chip">{product.images.length} product assets attached</span>
-          </>
-        }
         actions={
           <Link href="/products" className="btn-ghost px-4">
             Back to products
@@ -33,7 +27,7 @@ const ProductDetailPage = async ({ params }: { params: Promise<{ id: string }> }
         }
         insight={
           <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta tone-operations">Listing health</div>
+            <div className="chart-meta tone-operations">Stock</div>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div>
                 <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">

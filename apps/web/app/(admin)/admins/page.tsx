@@ -25,16 +25,10 @@ const AdminsPage = async () => {
   return (
     <section className="space-y-5">
       <PageHeader
-        eyebrow="Administration"
+        eyebrow="Admins"
         title="Admins"
-        description="Keep operational access tight, visible, and clearly separated from protected super-admin accounts."
+        description="Create and manage admin accounts."
         tone="administration"
-        legend={
-          <>
-            <span className="filter-chip-system">Protected system access</span>
-            <span className="filter-chip">Operational admin provisioning stays inside the shared shell</span>
-          </>
-        }
       />
 
       <MetricStrip

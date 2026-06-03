@@ -96,6 +96,10 @@ export type AdminOrder = {
   deliveryCity: string;
   deliveryState: string;
   deliveryPincode: string;
+  deliveryAddressLine: string;
+  deliveryLandmark: string;
+  deliveryFullAddress: string;
+  buyerEmail: string;
   raw: Record<string, unknown>;
 };
 
@@ -512,6 +516,7 @@ export const normalizeOrder = (value: unknown): AdminOrder => {
     tax: toNumberValue(firstDefined(pricing, ['tax'])),
     buyerName: toStringValue(firstDefined(buyer, ['username', 'name'])) || 'Buyer',
     buyerPhone: toStringValue(firstDefined(buyer, ['phone'])),
+    buyerEmail: toStringValue(firstDefined(buyer, ['email'])),
     sellerId: toStringValue(firstDefined(getRecord(seller), ['_id', 'id'])) || toStringValue(seller),
     sellerName: normalizePopulatedName(seller),
     itemCount: items.length,
@@ -519,7 +524,14 @@ export const normalizeOrder = (value: unknown): AdminOrder => {
     updatedAt: toStringValue(firstDefined(record, ['updatedAt'])),
     deliveryCity: toStringValue(firstDefined(deliveryAddress, ['city'])),
     deliveryState: toStringValue(firstDefined(deliveryAddress, ['state'])),
-    deliveryPincode: toStringValue(firstDefined(deliveryAddress, ['pincode'])),
+    deliveryPincode: toStringValue(firstDefined(deliveryAddress, ['pinCode', 'pincode'])),
+    deliveryAddressLine: toStringValue(
+      firstDefined(deliveryAddress, ['addressLine1', 'addressLine', 'address', 'street', 'houseNo', 'line1']),
+    ),
+    deliveryLandmark: toStringValue(firstDefined(deliveryAddress, ['landmark', 'nearBy', 'nearby'])),
+    deliveryFullAddress: toStringValue(
+      firstDefined(deliveryAddress, ['fullAddress', 'formattedAddress', 'completeAddress']),
+    ),
     raw: record,
   };
 };

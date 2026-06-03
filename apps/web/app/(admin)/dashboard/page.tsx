@@ -262,8 +262,8 @@ const DashboardPage = async () => {
   return (
     <section className="space-y-5">
       <PageHeader
-        title="Operations Command Center"
-        description="Monitor seller review, catalog health, payout approvals, and order exceptions from one clear dashboard."
+        title="Dashboard"
+        description="Sellers, orders, payouts, and catalog at a glance."
         tone="overview"
         showToneChip={false}
         actions={
@@ -274,17 +274,17 @@ const DashboardPage = async () => {
         footer={
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <div className="action-band">
-              <div className="chart-meta text-[color:var(--metric-warning)]">Seller queue</div>
+              <div className="chart-meta text-[color:var(--metric-warning)]">Pending sellers</div>
               <div className="mt-2 text-2xl font-semibold text-primary">{summary.sellerCounts.pending}</div>
               <div className="mt-1 text-sm text-secondary">pending seller reviews</div>
             </div>
             <div className="action-band">
-              <div className="chart-meta text-[color:var(--metric-brand)]">Order flow</div>
+              <div className="chart-meta text-[color:var(--metric-brand)]">Active orders</div>
               <div className="mt-2 text-2xl font-semibold text-primary">{pendingOrders}</div>
               <div className="mt-1 text-sm text-secondary">orders still in progress</div>
             </div>
             <div className="action-band">
-              <div className="chart-meta text-[color:var(--metric-positive)]">Settlement queue</div>
+              <div className="chart-meta text-[color:var(--metric-positive)]">Pending payouts</div>
               <div className="mt-2 text-2xl font-semibold text-primary">{pendingSummary.count}</div>
               <div className="mt-1 text-sm text-secondary">
                 {pendingSummary.formatted} pending payout value
@@ -321,7 +321,7 @@ const DashboardPage = async () => {
             tone: 'positive',
           },
           {
-            label: 'Settlement pressure',
+            label: 'Pending value',
             value: pendingSummary.count,
             helper: pendingSummary.formatted,
             tone: 'warning',
@@ -340,12 +340,11 @@ const DashboardPage = async () => {
           data={pendingSellers.items}
           getRowKey={(item) => item.id}
           title="Pending seller review queue"
-          description="The newest seller applications that still need approval, rejection, or follow-up before onboarding can move forward."
+          description="Sellers awaiting approval or rejection."
           tone="review"
           legend={
             <>
-              <span className="filter-chip-active">Amber rows need action</span>
-              <span className="filter-chip">Secondary details stay collapsed</span>
+              <span className="filter-chip-active">Pending review</span>
             </>
           }
           resultCount={`${pendingSellers.items.length} urgent seller records`}
@@ -416,7 +415,7 @@ const DashboardPage = async () => {
           <section className="analytics-panel">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="chart-meta text-[color:var(--metric-warning)]">Payout watchlist</div>
+                <div className="chart-meta text-[color:var(--metric-warning)]">Held payouts</div>
                 <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
                   Finance exceptions
                 </h2>
@@ -467,7 +466,7 @@ const DashboardPage = async () => {
             data={orderExceptionRows}
             getRowKey={(item) => item.id}
             title="Recent order exceptions"
-            description="Orders with risk signals in payment or fulfillment, surfaced before the broader ledger."
+            description="Orders with payment or fulfillment issues."
             tone="fulfillment"
             resultCount={`${orderExceptionRows.length} flagged rows`}
             rowTone={getOrderRowTone}
@@ -528,7 +527,7 @@ const DashboardPage = async () => {
           <section className="analytics-panel">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="chart-meta tone-operations">Recent catalog activity</div>
+                <div className="chart-meta tone-operations">Recent products</div>
                 <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
                   Product movement
                 </h2>

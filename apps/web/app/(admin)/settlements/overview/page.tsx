@@ -67,21 +67,8 @@ const SettlementOverviewPage = async () => {
       <PageHeader
         eyebrow="Settlements"
         title="Settlement Overview"
-        description="Review the base settlement overview route with pending posture, held payouts, and finance totals before moving into queue actions."
+        description="Summary of pending and held payouts."
         tone="finance"
-        legend={
-          <>
-            <Link href="/settlements/overview" className="filter-chip-active">
-              Overview route
-            </Link>
-            <Link href="/settlements?status=pending" className="filter-chip">
-              Pending queue
-            </Link>
-            <Link href="/settlements?status=hold" className="filter-chip">
-              Held payouts
-            </Link>
-          </>
-        }
         actions={
           <>
             <Link href="/settlements" className="btn-ghost px-4">
@@ -94,12 +81,12 @@ const SettlementOverviewPage = async () => {
         }
         insight={
           <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-positive)]">Commission posture</div>
+            <div className="chart-meta text-[color:var(--metric-positive)]">Total commission</div>
             <div className="mt-3 flex items-end justify-between gap-4">
               <div>
                 <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">{totalCommission}</div>
                 <div className="mt-2 text-sm text-secondary">
-                  total commission reported by the settlement overview route
+                  total commission earned
                 </div>
               </div>
               <span className="command-badge">{pending.count + hold.count} at risk</span>
@@ -141,14 +128,14 @@ const SettlementOverviewPage = async () => {
         data={overview.pendingPayouts}
         getRowKey={(item) => item.id}
         title="Pending payouts"
-        description="Pending items surfaced directly by the base settlement overview route."
+        description="Pending payouts."
         tone="finance"
         density="compact"
         rowTone={() => 'warning'}
         emptyState={
           <EmptyState
             title="No pending payouts"
-            description="The settlement overview route did not return any pending payouts."
+            description="No pending payouts."
           />
         }
         columns={[
@@ -209,14 +196,14 @@ const SettlementOverviewPage = async () => {
         data={overview.heldPayouts}
         getRowKey={(item) => item.id}
         title="Held payouts"
-        description="Held items surfaced directly by the base settlement overview route."
+        description="Payouts currently on hold."
         tone="finance"
         density="compact"
         rowTone={() => 'danger'}
         emptyState={
           <EmptyState
             title="No held payouts"
-            description="The settlement overview route did not return any held payout records."
+            description="No held payouts."
           />
         }
         columns={[
