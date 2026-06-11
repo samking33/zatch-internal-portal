@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 
-import { canAccessPortal, getAdminApiUrl } from '../../../../lib/admin-api';
+import { canAccessPortal, canManageAdmins, getAdminApiUrl } from '../../../../lib/admin-api';
 import { getServerSession } from '../../../../lib/server-fetch';
 
 type RouteContext = {
@@ -23,14 +23,25 @@ const jsonError = (message: string, status: number): NextResponse =>
     },
   );
 
-const normalizeUpstreamPath = (path: string[]): string => {
-  const sanitizedPath = path
-    .map((segment) => segment.replace(/\.\./g, ''))
-    .filter(Boolean)
-    .join('/')
-    .replace(/^\/+/, '');
+const normalizeUpstreamPath = (path: string[]): string | null => {
+  const segments: string[] = [];
 
-  return sanitizedPath.replace(/^api\/v1\/admin\/?/i, '');
+  for (const raw of path) {
+    let segment: string;
+    try {
+      segment = decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+    if (segment.includes('/') || segment.includes('..')) {
+      return null;
+    }
+    const cleaned = segment.trim();
+    if (cleaned) segments.push(cleaned);
+  }
+
+  const joined = segments.join('/');
+  return joined.replace(/^api\/v1\/admin\/?/i, '');
 };
 
 const proxyRequest = async (request: NextRequest, context: RouteContext): Promise<NextResponse> => {
@@ -46,6 +57,16 @@ const proxyRequest = async (request: NextRequest, context: RouteContext): Promis
     return jsonError('Not found', 404);
   }
 
+  const upstreamPath = normalizeUpstreamPath(path);
+  if (upstreamPath === null) {
+    return jsonError('Invalid path', 400);
+  }
+
+  // Admin-management routes are super_admin only
+  if (/^admins(\/|$)/i.test(upstreamPath) && !canManageAdmins(session.user)) {
+    return jsonError('Forbidden', 403);
+  }
+
   const headers = new Headers();
   headers.set('Authorization', `Bearer ${session.accessToken}`);
 
@@ -54,7 +75,6 @@ const proxyRequest = async (request: NextRequest, context: RouteContext): Promis
     headers.set('Content-Type', contentType);
   }
 
-  const upstreamPath = normalizeUpstreamPath(path);
   const upstreamUrl = `${getAdminApiUrl()}/api/v1/admin/${upstreamPath}${request.nextUrl.search}`;
   const method = request.method.toUpperCase();
   const hasBody = !['GET', 'HEAD'].includes(method);

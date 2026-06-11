@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 
 import { DataTable } from '../../../../components/DataTable';
 import { MetricStrip } from '../../../../components/MetricStrip';
@@ -14,7 +15,7 @@ import {
   fetchSellerSettlement,
 } from '../../../../lib/admin-data';
 import { formatCurrency } from '../../../../lib/admin-api';
-import { formatFullDateTime } from '../../../../lib/format';
+import { formatFullDateTime, isValidObjectId } from '../../../../lib/format';
 
 const SELLER_TABS = [
   { key: 'profile', label: 'Profile' },
@@ -31,6 +32,7 @@ type SellerDetailPageProps = {
 
 const SellerDetailPage = async ({ params, searchParams }: SellerDetailPageProps) => {
   const { id } = await params;
+  if (!isValidObjectId(id)) notFound();
   const resolved = await searchParams;
   const activeTab = typeof resolved.tab === 'string' ? resolved.tab : 'profile';
 

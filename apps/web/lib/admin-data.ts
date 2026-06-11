@@ -7,6 +7,7 @@ import {
   type AdminProduct,
   type AdminSeller,
   type SellerOrderGroup,
+  type ShippingOrderDetail,
   buildSearchParams,
   formatCurrency,
   normalizeAdminAccount,
@@ -20,6 +21,7 @@ import {
   normalizeSeller,
   normalizeSellerList,
   normalizeSellerOrderGroupList,
+  normalizeShippingOrderDetail,
   normalizeStatsRecord,
   pickFirstValue,
 } from './admin-api';
@@ -556,6 +558,12 @@ export const fetchSellerSettlement = async (
     payouts,
     summary: normalizeSellerSettlementSummary({}),
   };
+};
+
+export const fetchOrderShipping = async (orderId: string): Promise<ShippingOrderDetail | null> => {
+  const payload = await tryGetPayload(`/api/v1/shipping/orders/${orderId}`);
+  if (!payload) return null;
+  return normalizeShippingOrderDetail(payload);
 };
 
 export const fetchAdminAccounts = async (): Promise<AdminListResult<AdminAccount>> => {

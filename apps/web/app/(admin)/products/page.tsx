@@ -11,7 +11,7 @@ import { StatusBadge } from '../../../components/StatusBadge';
 import { ProductStatusActions } from '../../../features/products/ProductStatusActions';
 import { fetchProductPage, fetchProductStats } from '../../../lib/admin-data';
 import { formatCurrency } from '../../../lib/admin-api';
-import { formatFullDateTime } from '../../../lib/format';
+import { clampLimit, clampPage, formatFullDateTime } from '../../../lib/format';
 
 type ProductsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -29,8 +29,8 @@ const getProductRowTone = (status: string) => {
 
 const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
   const resolvedSearchParams = (await searchParams) ?? {};
-  const page = typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1';
-  const limit = typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20';
+  const page = clampPage(typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1');
+  const limit = clampLimit(typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20');
   const status = typeof resolvedSearchParams.status === 'string' ? resolvedSearchParams.status : '';
   const category =
     typeof resolvedSearchParams.category === 'string' ? resolvedSearchParams.category : '';
@@ -51,7 +51,7 @@ const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
   if (status) queryParams.status = status;
   if (category) queryParams.category = category;
   if (search) queryParams.search = search;
-  if (limit) queryParams.limit = limit;
+  if (limit) queryParams.limit = String(limit);
 
   return (
     <section className="space-y-5">

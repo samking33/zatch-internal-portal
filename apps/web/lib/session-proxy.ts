@@ -17,6 +17,29 @@ import { parseSessionUserCookie, serializeSessionUserCookie } from './session-co
 
 const isProduction = process.env.NODE_ENV === 'production';
 
+// Simple in-memory rate limiter: max 10 attempts per IP per 15 minutes.
+// Resets on server restart; sufficient for an admin portal.
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX_ATTEMPTS = 10;
+const loginAttempts = new Map<string, { count: number; windowStart: number }>();
+
+const isRateLimited = (ip: string): boolean => {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+
+  if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
+    loginAttempts.set(ip, { count: 1, windowStart: now });
+    return false;
+  }
+
+  entry.count += 1;
+  return entry.count > RATE_LIMIT_MAX_ATTEMPTS;
+};
+
+const resetRateLimit = (ip: string): void => {
+  loginAttempts.delete(ip);
+};
+
 const sessionCookieOptions = {
   httpOnly: true,
   secure: isProduction,
@@ -45,6 +68,20 @@ const clearSessionCookies = (response: NextResponse): NextResponse => {
 };
 
 export const createSessionLoginResponse = async (request: NextRequest): Promise<NextResponse> => {
+  const clientIp =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    request.headers.get('x-real-ip') ??
+    'unknown';
+
+  if (isRateLimited(clientIp)) {
+    return applyNoStore(
+      NextResponse.json(
+        { success: false, error: 'Too many login attempts. Try again in 15 minutes.' } satisfies ApiErrorResponse,
+        { status: 429 },
+      ),
+    );
+  }
+
   const rawBody = (await request.json()) as Record<string, unknown>;
   const body = {
     phone: typeof rawBody.phone === 'string' ? rawBody.phone.trim() : undefined,
@@ -109,6 +146,9 @@ export const createSessionLoginResponse = async (request: NextRequest): Promise<
       ),
     );
   }
+
+  // Clear failed-attempt counter on successful login
+  resetRateLimit(clientIp);
 
   const response = applyNoStore(
     NextResponse.json(

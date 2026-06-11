@@ -11,6 +11,7 @@ import {
 const SESSION_PROXY_URL = '';
 const ADMIN_PROXY_URL = '/api/admin';
 const ORDERS_PROXY_URL = '/api/orders';
+const SHIPPING_PROXY_URL = '/api/shipping';
 
 type ApiClientInit = RequestInit & {
   requireAuth?: boolean;
@@ -26,6 +27,23 @@ const normalizeAdminProxyPath = (path: string): string => {
   const [pathname = '', search = ''] = trimmedPath.split('?');
   const normalizedPathname = pathname
     .replace(/^\/?api\/v1\/admin\/?/i, '')
+    .replace(/^\/+/, '');
+
+  const resolvedPath = normalizedPathname ? `/${normalizedPathname}` : '';
+
+  return search ? `${resolvedPath}?${search}` : resolvedPath;
+};
+
+const normalizeShippingProxyPath = (path: string): string => {
+  const trimmedPath = path.trim();
+
+  if (!trimmedPath) {
+    return '';
+  }
+
+  const [pathname = '', search = ''] = trimmedPath.split('?');
+  const normalizedPathname = pathname
+    .replace(/^\/?api\/v1\/shipping\/?/i, '')
     .replace(/^\/+/, '');
 
   const resolvedPath = normalizedPathname ? `/${normalizedPathname}` : '';
@@ -89,6 +107,34 @@ export const ordersApiClient = async <T = unknown>(
   }
 
   const response = await fetch(`${ORDERS_PROXY_URL}${normalizeOrdersProxyPath(path)}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+
+  const payload = await parseJsonResponse(response);
+
+  if (!response.ok || payload.success === false) {
+    throw new Error(getApiErrorMessage(payload, 'Request failed'));
+  }
+
+  return {
+    success: true,
+    data: payload as T,
+  };
+};
+
+export const shippingApiClient = async <T = unknown>(
+  path: string,
+  init: ApiClientInit = {},
+): Promise<ApiSuccessResponse<T>> => {
+  const headers = new Headers(init.headers);
+
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(`${SHIPPING_PROXY_URL}${normalizeShippingProxyPath(path)}`, {
     ...init,
     headers,
     credentials: 'include',

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 
 import { MetricStrip } from '../../../../components/MetricStrip';
 import { PageHeader } from '../../../../components/PageHeader';
@@ -6,10 +7,11 @@ import { StatusBadge } from '../../../../components/StatusBadge';
 import { ProductStatusActions } from '../../../../features/products/ProductStatusActions';
 import { fetchProductDetail } from '../../../../lib/admin-data';
 import { formatCurrency } from '../../../../lib/admin-api';
-import { formatFullDateTime } from '../../../../lib/format';
+import { formatFullDateTime, isValidObjectId } from '../../../../lib/format';
 
 const ProductDetailPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params;
+  if (!isValidObjectId(id)) notFound();
   const product = await fetchProductDetail(id);
 
   return (

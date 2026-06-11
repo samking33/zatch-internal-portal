@@ -458,7 +458,7 @@ const normalizeImage = (value: unknown): { url: string; publicId: string } => {
   const record = getRecord(value);
 
   return {
-    url: toStringValue(firstDefined(record, ['url'])),
+    url: sanitizeDocumentUrl(toStringValue(firstDefined(record, ['url']))),
     publicId: toStringValue(firstDefined(record, ['public_id', 'publicId'])),
   };
 };
@@ -692,6 +692,25 @@ export const normalizeLoginPayload = (payload: Record<string, unknown>): AdminLo
   return {
     accessToken,
     user: normalizeSessionUser(user),
+  };
+};
+
+export type ShippingOrderDetail = {
+  orderId: string;
+  shippingPrice: number;
+  reason: string;
+  raw: Record<string, unknown>;
+};
+
+export const normalizeShippingOrderDetail = (value: unknown): ShippingOrderDetail => {
+  const record = getRecord(value);
+  const data = getRecord(firstDefined(record, ['data']) ?? record);
+
+  return {
+    orderId: toStringValue(firstDefined(data, ['orderId', 'order', '_id', 'id'])),
+    shippingPrice: toNumberValue(firstDefined(data, ['shippingPrice', 'shipping', 'shippingAmount', 'price'])),
+    reason: toStringValue(firstDefined(data, ['reason', 'note', 'description'])),
+    raw: data,
   };
 };
 

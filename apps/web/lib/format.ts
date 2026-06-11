@@ -36,6 +36,20 @@ export const getInitials = (value: string): string =>
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('');
 
+export const clampPage = (value: string | undefined): number => {
+  const n = parseInt(value ?? '1', 10);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+};
+
+export const clampLimit = (value: string | undefined, max = 100): number => {
+  const n = parseInt(value ?? '20', 10);
+  if (!Number.isFinite(n) || n < 1) return 20;
+  return Math.min(n, max);
+};
+
+export const isValidObjectId = (value: string): boolean =>
+  /^[a-f\d]{24}$/i.test(value) || /^\d+$/.test(value);
+
 export const truncateMiddle = (value: string, start = 8, end = 4): string => {
   if (value.length <= start + end + 3) {
     return value;

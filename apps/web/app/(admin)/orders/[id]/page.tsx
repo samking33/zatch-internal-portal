@@ -1,18 +1,21 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 
 import { MetricStrip } from '../../../../components/MetricStrip';
 import { PageHeader } from '../../../../components/PageHeader';
 import { StatusBadge } from '../../../../components/StatusBadge';
 import { Tabs } from '../../../../components/Tabs';
-import { fetchOrderDetail } from '../../../../lib/admin-data';
+import { UpdateShippingAction } from '../../../../features/orders/UpdateShippingAction';
+import { fetchOrderDetail, fetchOrderShipping } from '../../../../lib/admin-data';
 import { formatCurrency } from '../../../../lib/admin-api';
-import { formatFullDateTime } from '../../../../lib/format';
+import { formatFullDateTime, isValidObjectId } from '../../../../lib/format';
 
 const ORDER_TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'address', label: 'Buyer & Delivery' },
   { key: 'items', label: 'Line Items' },
   { key: 'timeline', label: 'Status Timeline' },
+  { key: 'shipping', label: 'Shipping' },
 ];
 
 type OrderDetailPageProps = {
@@ -22,10 +25,14 @@ type OrderDetailPageProps = {
 
 const OrderDetailPage = async ({ params, searchParams }: OrderDetailPageProps) => {
   const { id } = await params;
+  if (!isValidObjectId(id)) notFound();
   const resolved = await searchParams;
   const activeTab = typeof resolved.tab === 'string' ? resolved.tab : 'overview';
 
-  const order = await fetchOrderDetail(id);
+  const [order, shipping] = await Promise.all([
+    fetchOrderDetail(id),
+    fetchOrderShipping(id),
+  ]);
 
   const rawItems = Array.isArray(order.raw.items) ? order.raw.items : [];
   const statusHistory = Array.isArray(order.raw.statusHistory) ? order.raw.statusHistory : [];
@@ -280,6 +287,52 @@ const OrderDetailPage = async ({ params, searchParams }: OrderDetailPageProps) =
             </div>
           )}
         </section>
+      )}
+
+      {activeTab === 'shipping' && (
+        <div className="grid gap-5 md:grid-cols-2">
+          <section className="card-shell card-padding">
+            <div className="label-meta">Current shipping</div>
+            <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
+              Shipping details
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-secondary">
+              Shipping information returned by the API for this order.
+            </p>
+            {shipping ? (
+              <div className="mt-5 space-y-4 text-sm">
+                <div className="table-secondary-row">
+                  <div className="label-meta">Shipping price</div>
+                  <div className="mt-2 text-primary">{formatCurrency(shipping.shippingPrice)}</div>
+                </div>
+                {shipping.reason ? (
+                  <div className="table-secondary-row">
+                    <div className="label-meta">Reason</div>
+                    <div className="mt-2 text-primary">{shipping.reason}</div>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <div className="table-secondary-row mt-5 text-sm text-secondary">
+                No shipping record returned for this order.
+              </div>
+            )}
+          </section>
+
+          <section className="card-shell card-padding">
+            <div className="label-meta">Edit shipping</div>
+            <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
+              Update shipping price
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-secondary">
+              Change the shipping price for this order. Optionally provide a reason.
+            </p>
+            <UpdateShippingAction
+              orderId={id}
+              currentShippingPrice={shipping?.shippingPrice ?? order.shipping}
+            />
+          </section>
+        </div>
       )}
 
       {activeTab === 'timeline' && (

@@ -44,11 +44,24 @@ const proxyRequest = async (request: NextRequest, context: RouteContext): Promis
     headers.set('Content-Type', contentType);
   }
 
-  const upstreamPath = path
-    .map((segment) => segment.replace(/\.\./g, ''))
-    .filter(Boolean)
-    .join('/')
-    .replace(/^\/+/, '');
+  const segments: string[] = [];
+  for (const raw of path) {
+    let segment: string;
+    try {
+      segment = decodeURIComponent(raw);
+    } catch {
+      return jsonError('Invalid path', 400);
+    }
+    if (segment.includes('/') || segment.includes('..')) {
+      return jsonError('Invalid path', 400);
+    }
+    const cleaned = segment.trim();
+    if (cleaned) segments.push(cleaned);
+  }
+  if (segments.length === 0) {
+    return jsonError('Not found', 404);
+  }
+  const upstreamPath = segments.join('/');
   const upstreamUrl = `${getAdminApiUrl()}/api/v1/orders/${upstreamPath}${request.nextUrl.search}`;
   const method = request.method.toUpperCase();
   const hasBody = !['GET', 'HEAD'].includes(method);

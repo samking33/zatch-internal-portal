@@ -10,7 +10,7 @@ import { QueryPagination } from '../../../components/QueryPagination';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { SellerStatusActions } from '../../../features/sellers/SellerStatusActions';
 import { fetchSellerCounts, fetchSellerPage } from '../../../lib/admin-data';
-import { formatFullDateTime } from '../../../lib/format';
+import { clampLimit, clampPage, formatFullDateTime } from '../../../lib/format';
 
 type SellersPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -28,8 +28,8 @@ const getSellerRowTone = (status: string) => {
 
 const SellersPage = async ({ searchParams }: SellersPageProps) => {
   const resolvedSearchParams = (await searchParams) ?? {};
-  const page = typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1';
-  const limit = typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20';
+  const page = clampPage(typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1');
+  const limit = clampLimit(typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20');
   const status = typeof resolvedSearchParams.status === 'string' ? resolvedSearchParams.status : '';
   const search = typeof resolvedSearchParams.search === 'string' ? resolvedSearchParams.search : '';
 
@@ -46,7 +46,7 @@ const SellersPage = async ({ searchParams }: SellersPageProps) => {
   const queryParams: Record<string, string> = {};
   if (status) queryParams.status = status;
   if (search) queryParams.search = search;
-  if (limit) queryParams.limit = limit;
+  if (limit) queryParams.limit = String(limit);
 
   return (
     <section className="space-y-5">

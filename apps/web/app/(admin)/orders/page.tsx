@@ -9,7 +9,7 @@ import { QueryPagination } from '../../../components/QueryPagination';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { fetchOrderPage, fetchOrderStats } from '../../../lib/admin-data';
 import { formatCurrency, getStatusLabel } from '../../../lib/admin-api';
-import { formatFullDateTime } from '../../../lib/format';
+import { clampLimit, clampPage, formatFullDateTime } from '../../../lib/format';
 
 type OrdersPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -39,8 +39,8 @@ const getOrderRowTone = (status: string, paymentStatus: string) => {
 
 const OrdersPage = async ({ searchParams }: OrdersPageProps) => {
   const resolvedSearchParams = (await searchParams) ?? {};
-  const page = typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1';
-  const limit = typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20';
+  const page = clampPage(typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1');
+  const limit = clampLimit(typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20');
   const status = typeof resolvedSearchParams.status === 'string' ? resolvedSearchParams.status : '';
   const paymentStatus =
     typeof resolvedSearchParams.paymentStatus === 'string'
@@ -81,7 +81,7 @@ const OrdersPage = async ({ searchParams }: OrdersPageProps) => {
   if (endDate) queryParams.endDate = endDate;
   if (search) queryParams.search = search;
   if (sellerId) queryParams.sellerId = sellerId;
-  if (limit) queryParams.limit = limit;
+  if (limit) queryParams.limit = String(limit);
 
   const deliveredCount = stats.deliveredOrders;
 

@@ -10,6 +10,7 @@ import {
   fetchPayoutSummary,
   fetchSellerSettlement,
 } from '../../../lib/admin-data';
+import { clampLimit, clampPage } from '../../../lib/format';
 
 type SettlementsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -17,8 +18,8 @@ type SettlementsPageProps = {
 
 const SettlementsPage = async ({ searchParams }: SettlementsPageProps) => {
   const resolvedSearchParams = (await searchParams) ?? {};
-  const page = typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1';
-  const limit = typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20';
+  const page = clampPage(typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1');
+  const limit = clampLimit(typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20');
   const status = typeof resolvedSearchParams.status === 'string' ? resolvedSearchParams.status : '';
   const sellerId =
     typeof resolvedSearchParams.sellerId === 'string' ? resolvedSearchParams.sellerId : '';
@@ -38,7 +39,7 @@ const SettlementsPage = async ({ searchParams }: SettlementsPageProps) => {
   const queryParams: Record<string, string> = {};
   if (status) queryParams.status = status;
   if (sellerId) queryParams.sellerId = sellerId;
-  if (limit) queryParams.limit = limit;
+  if (limit) queryParams.limit = String(limit);
 
   return (
     <section className="space-y-5">
