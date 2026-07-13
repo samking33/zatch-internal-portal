@@ -17,7 +17,7 @@ type ApiClientInit = RequestInit & {
   requireAuth?: boolean;
 };
 
-const normalizeAdminProxyPath = (path: string): string => {
+const normalizeProxyPath = (prefixPattern: RegExp) => (path: string): string => {
   const trimmedPath = path.trim();
 
   if (!trimmedPath) {
@@ -25,132 +25,45 @@ const normalizeAdminProxyPath = (path: string): string => {
   }
 
   const [pathname = '', search = ''] = trimmedPath.split('?');
-  const normalizedPathname = pathname
-    .replace(/^\/?api\/v1\/admin\/?/i, '')
-    .replace(/^\/+/, '');
+  const normalizedPathname = pathname.replace(prefixPattern, '').replace(/^\/+/, '');
 
   const resolvedPath = normalizedPathname ? `/${normalizedPathname}` : '';
 
   return search ? `${resolvedPath}?${search}` : resolvedPath;
 };
 
-const normalizeShippingProxyPath = (path: string): string => {
-  const trimmedPath = path.trim();
+const createProxyClient = (proxyUrl: string, prefixPattern: RegExp) => {
+  const normalizePath = normalizeProxyPath(prefixPattern);
 
-  if (!trimmedPath) {
-    return '';
-  }
+  return async <T = unknown>(path: string, init: ApiClientInit = {}): Promise<ApiSuccessResponse<T>> => {
+    const headers = new Headers(init.headers);
 
-  const [pathname = '', search = ''] = trimmedPath.split('?');
-  const normalizedPathname = pathname
-    .replace(/^\/?api\/v1\/shipping\/?/i, '')
-    .replace(/^\/+/, '');
+    if (init.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
 
-  const resolvedPath = normalizedPathname ? `/${normalizedPathname}` : '';
+    const response = await fetch(`${proxyUrl}${normalizePath(path)}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+    });
 
-  return search ? `${resolvedPath}?${search}` : resolvedPath;
-};
+    const payload = await parseJsonResponse(response);
 
-const normalizeOrdersProxyPath = (path: string): string => {
-  const trimmedPath = path.trim();
+    if (!response.ok || payload.success === false) {
+      throw new Error(getApiErrorMessage(payload, 'Request failed'));
+    }
 
-  if (!trimmedPath) {
-    return '';
-  }
-
-  const [pathname = '', search = ''] = trimmedPath.split('?');
-  const normalizedPathname = pathname
-    .replace(/^\/?api\/v1\/orders\/?/i, '')
-    .replace(/^\/+/, '');
-
-  const resolvedPath = normalizedPathname ? `/${normalizedPathname}` : '';
-
-  return search ? `${resolvedPath}?${search}` : resolvedPath;
-};
-
-export const apiClient = async <T = unknown>(
-  path: string,
-  init: ApiClientInit = {},
-): Promise<ApiSuccessResponse<T>> => {
-  const headers = new Headers(init.headers);
-
-  if (init.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  const response = await fetch(`${ADMIN_PROXY_URL}${normalizeAdminProxyPath(path)}`, {
-    ...init,
-    headers,
-    credentials: 'include',
-  });
-
-  const payload = await parseJsonResponse(response);
-
-  if (!response.ok || payload.success === false) {
-    throw new Error(getApiErrorMessage(payload, 'Request failed'));
-  }
-
-  return {
-    success: true,
-    data: payload as T,
+    return {
+      success: true,
+      data: payload as T,
+    };
   };
 };
 
-export const ordersApiClient = async <T = unknown>(
-  path: string,
-  init: ApiClientInit = {},
-): Promise<ApiSuccessResponse<T>> => {
-  const headers = new Headers(init.headers);
-
-  if (init.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  const response = await fetch(`${ORDERS_PROXY_URL}${normalizeOrdersProxyPath(path)}`, {
-    ...init,
-    headers,
-    credentials: 'include',
-  });
-
-  const payload = await parseJsonResponse(response);
-
-  if (!response.ok || payload.success === false) {
-    throw new Error(getApiErrorMessage(payload, 'Request failed'));
-  }
-
-  return {
-    success: true,
-    data: payload as T,
-  };
-};
-
-export const shippingApiClient = async <T = unknown>(
-  path: string,
-  init: ApiClientInit = {},
-): Promise<ApiSuccessResponse<T>> => {
-  const headers = new Headers(init.headers);
-
-  if (init.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  const response = await fetch(`${SHIPPING_PROXY_URL}${normalizeShippingProxyPath(path)}`, {
-    ...init,
-    headers,
-    credentials: 'include',
-  });
-
-  const payload = await parseJsonResponse(response);
-
-  if (!response.ok || payload.success === false) {
-    throw new Error(getApiErrorMessage(payload, 'Request failed'));
-  }
-
-  return {
-    success: true,
-    data: payload as T,
-  };
-};
+export const apiClient = createProxyClient(ADMIN_PROXY_URL, /^\/?api\/v1\/admin\/?/i);
+export const ordersApiClient = createProxyClient(ORDERS_PROXY_URL, /^\/?api\/v1\/orders\/?/i);
+export const shippingApiClient = createProxyClient(SHIPPING_PROXY_URL, /^\/?api\/v1\/shipping\/?/i);
 
 export const loginWithPassword = async (
   phone: string,

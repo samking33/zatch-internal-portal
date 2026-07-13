@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import {
+  AuditIcon,
   DashboardIcon,
   LogoutIcon,
   OrdersIcon,
@@ -25,6 +26,7 @@ const iconMap = {
   orders: OrdersIcon,
   settlements: WalletIcon,
   users: UsersIcon,
+  analytics: AuditIcon,
 };
 
 type SidebarProps = {

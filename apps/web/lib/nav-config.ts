@@ -5,7 +5,7 @@ export type NavItem = {
   href: string;
   description: string;
   context: string;
-  icon: 'dashboard' | 'sellers' | 'products' | 'orders' | 'settlements' | 'users';
+  icon: 'dashboard' | 'sellers' | 'products' | 'orders' | 'settlements' | 'users' | 'analytics';
   requiresSuperAdmin?: boolean;
   systemLayer?: boolean;
   primaryAction?: {

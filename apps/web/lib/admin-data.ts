@@ -6,12 +6,14 @@ import {
   type AdminPayout,
   type AdminProduct,
   type AdminSeller,
+  type ContentPerformanceItem,
   type SellerOrderGroup,
   type ShippingOrderDetail,
   buildSearchParams,
   formatCurrency,
   normalizeAdminAccount,
   normalizeAdminList,
+  normalizeContentPerformanceList,
   normalizeOrder,
   normalizeOrderList,
   normalizePayout,
@@ -24,6 +26,7 @@ import {
   normalizeShippingOrderDetail,
   normalizeStatsRecord,
   pickFirstValue,
+  sanitizeDocumentUrl,
 } from './admin-api';
 import { getServerSession, serverFetch } from './server-fetch';
 
@@ -52,6 +55,20 @@ export type SellerSettlementSummary = {
   totalPendingFormatted: string;
   totalHeld: number;
   totalHeldFormatted: string;
+  deductionBreakdown: {
+    totalOrderValue: string;
+    totalCommission: string;
+    totalGstOnCommission: string;
+    totalTcs: string;
+    totalTds: string;
+    totalDeductions: string;
+  } | null;
+  raw: Record<string, unknown>;
+};
+
+export type OrderInvoice = {
+  sellerInvoiceUrl: string | null;
+  buyerInvoiceUrl: string | null;
   raw: Record<string, unknown>;
 };
 
@@ -342,6 +359,22 @@ const normalizeCommissionOverview = (payload: Record<string, unknown>): Commissi
   };
 };
 
+const normalizeDeductionBreakdown = (
+  value: unknown,
+): SellerSettlementSummary['deductionBreakdown'] => {
+  const record = getRecord(value);
+  if (Object.keys(record).length === 0) return null;
+
+  return {
+    totalOrderValue: toStringValue(pickFirstValue(record, ['totalOrderValue'])),
+    totalCommission: toStringValue(pickFirstValue(record, ['totalCommission'])),
+    totalGstOnCommission: toStringValue(pickFirstValue(record, ['totalGstOnCommission'])),
+    totalTcs: toStringValue(pickFirstValue(record, ['totalTcs'])),
+    totalTds: toStringValue(pickFirstValue(record, ['totalTds'])),
+    totalDeductions: toStringValue(pickFirstValue(record, ['totalDeductions'])),
+  };
+};
+
 const normalizeSellerSettlementSummary = (
   payload: Record<string, unknown>,
 ): SellerSettlementSummary => {
@@ -360,6 +393,7 @@ const normalizeSellerSettlementSummary = (
     totalHeld,
     totalHeldFormatted:
       toStringValue(pickFirstValue(stats, ['totalHeld'])) || formatCurrency(totalHeld),
+    deductionBreakdown: normalizeDeductionBreakdown(pickFirstValue(stats, ['deductionBreakdown'])),
     raw: stats,
   };
 };
@@ -564,6 +598,45 @@ export const fetchOrderShipping = async (orderId: string): Promise<ShippingOrder
   const payload = await tryGetPayload(`/api/v1/shipping/orders/${orderId}`);
   if (!payload) return null;
   return normalizeShippingOrderDetail(payload);
+};
+
+export const fetchOrderInvoice = async (orderId: string): Promise<OrderInvoice | null> => {
+  const payload = await tryGetPayload(`/api/v1/orders/${orderId}/invoice`);
+  if (!payload) return null;
+
+  const data = getRecord(pickFirstValue(payload, ['data']) ?? payload);
+
+  return {
+    sellerInvoiceUrl:
+      sanitizeDocumentUrl(
+        toStringValue(
+          pickFirstValue(data, ['sellerInvoiceUrl', 'sellerInvoice', 'seller.url', 'seller.invoiceUrl']),
+        ),
+      ) || null,
+    buyerInvoiceUrl:
+      sanitizeDocumentUrl(
+        toStringValue(
+          pickFirstValue(data, ['buyerInvoiceUrl', 'buyerInvoice', 'buyer.url', 'buyer.invoiceUrl']),
+        ),
+      ) || null,
+    raw: data,
+  };
+};
+
+export type ContentPerformanceParams = {
+  tab: 'reels' | 'live' | 'bargains' | 'products';
+  sortBy?: string;
+  timeRange?: string;
+  page?: number;
+  limit?: number;
+};
+
+export const fetchContentPerformance = async (
+  params: ContentPerformanceParams,
+): Promise<AdminListResult<ContentPerformanceItem>> => {
+  const payload = await tryGetPayload(buildPath('/api/v1/admin/content-performance', params));
+  if (!payload) return normalizeContentPerformanceList({});
+  return normalizeContentPerformanceList(payload);
 };
 
 export const fetchAdminAccounts = async (): Promise<AdminListResult<AdminAccount>> => {

@@ -103,6 +103,22 @@ export type AdminOrder = {
   raw: Record<string, unknown>;
 };
 
+export type PayoutBreakdown = {
+  productAmount: number;
+  shippingCharges: number;
+  orderTotal: number;
+  commission: number;
+  commissionNote: string;
+  gstOnCommission: number;
+  tcs: number;
+  tds: number;
+  tdsApplicable: boolean;
+  totalDeductions: number;
+  sellerPayoutAmount: number;
+  netSellerEarnings: number;
+  payoutStatus: string;
+};
+
 export type AdminPayout = {
   id: string;
   orderId: string;
@@ -120,6 +136,10 @@ export type AdminPayout = {
   createdAt: string;
   approvedAt: string;
   paidAt: string;
+  paymentId: string;
+  utrNumber: string;
+  settlementDate: string;
+  breakdown: PayoutBreakdown | null;
   raw: Record<string, unknown>;
 };
 
@@ -382,7 +402,7 @@ export const canAccessPortal = (user: AdminSessionUser): boolean =>
 export const canManageAdmins = (user: AdminSessionUser): boolean =>
   user.role === 'super_admin';
 
-const sanitizeDocumentUrl = (value: string): string => {
+export const sanitizeDocumentUrl = (value: string): string => {
   if (!value) return '';
   try {
     const parsed = new URL(value);
@@ -536,6 +556,27 @@ export const normalizeOrder = (value: unknown): AdminOrder => {
   };
 };
 
+const normalizePayoutBreakdown = (value: unknown): PayoutBreakdown | null => {
+  const record = getRecord(value);
+  if (Object.keys(record).length === 0) return null;
+
+  return {
+    productAmount: toNumberValue(firstDefined(record, ['productAmount'])),
+    shippingCharges: toNumberValue(firstDefined(record, ['shippingCharges'])),
+    orderTotal: toNumberValue(firstDefined(record, ['orderTotal'])),
+    commission: toNumberValue(firstDefined(record, ['commission'])),
+    commissionNote: toStringValue(firstDefined(record, ['commissionNote'])),
+    gstOnCommission: toNumberValue(firstDefined(record, ['gstOnCommission'])),
+    tcs: toNumberValue(firstDefined(record, ['tcs'])),
+    tds: toNumberValue(firstDefined(record, ['tds'])),
+    tdsApplicable: Boolean(firstDefined(record, ['tdsApplicable'])),
+    totalDeductions: toNumberValue(firstDefined(record, ['totalDeductions'])),
+    sellerPayoutAmount: toNumberValue(firstDefined(record, ['sellerPayoutAmount'])),
+    netSellerEarnings: toNumberValue(firstDefined(record, ['netSellerEarnings'])),
+    payoutStatus: toStringValue(firstDefined(record, ['payoutStatus'])),
+  };
+};
+
 export const normalizePayout = (value: unknown): AdminPayout => {
   const record = getRecord(value);
   const seller = firstDefined(record, ['sellerId']);
@@ -559,6 +600,10 @@ export const normalizePayout = (value: unknown): AdminPayout => {
     createdAt: toStringValue(firstDefined(record, ['createdAt'])),
     approvedAt: toStringValue(firstDefined(record, ['approvedAt'])),
     paidAt: toStringValue(firstDefined(record, ['paidAt'])),
+    paymentId: toStringValue(firstDefined(record, ['paymentId'])),
+    utrNumber: toStringValue(firstDefined(record, ['utrNumber'])),
+    settlementDate: toStringValue(firstDefined(record, ['settlementDate'])),
+    breakdown: normalizePayoutBreakdown(firstDefined(record, ['breakdown'])),
     raw: record,
   };
 };
@@ -763,6 +808,40 @@ export const normalizeAdminList = (
     ['data.admins', 'admins', 'data.users', 'users', 'data.items', 'items'],
     ['data.pagination', 'pagination'],
     normalizeAdminAccount,
+  );
+
+export type ContentPerformanceItem = {
+  id: string;
+  label: string;
+  orders: number;
+  revenue: number;
+  views: number;
+  conversionRate: number;
+  raw: Record<string, unknown>;
+};
+
+export const normalizeContentPerformanceItem = (value: unknown): ContentPerformanceItem => {
+  const record = getRecord(value);
+
+  return {
+    id: toStringValue(firstDefined(record, ['_id', 'id'])),
+    label: toStringValue(firstDefined(record, ['title', 'name', 'label', 'caption'])) || 'Untitled',
+    orders: toNumberValue(firstDefined(record, ['orders', 'orderCount', 'totalOrders'])),
+    revenue: toNumberValue(firstDefined(record, ['revenue', 'totalRevenue'])),
+    views: toNumberValue(firstDefined(record, ['views', 'viewCount', 'totalViews'])),
+    conversionRate: toNumberValue(firstDefined(record, ['conversionRate', 'conversion'])),
+    raw: record,
+  };
+};
+
+export const normalizeContentPerformanceList = (
+  payload: Record<string, unknown>,
+): AdminListResult<ContentPerformanceItem> =>
+  normalizeListResult(
+    payload,
+    ['data.items', 'items', 'data.results', 'results', 'data.content', 'content'],
+    ['data.pagination', 'pagination'],
+    normalizeContentPerformanceItem,
   );
 
 export const formatCurrency = (value: number): string =>

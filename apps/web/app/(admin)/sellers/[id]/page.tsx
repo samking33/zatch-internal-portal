@@ -362,6 +362,46 @@ const SellerDetailPage = async ({ params, searchParams }: SellerDetailPageProps)
                     {sellerSettlement.payouts.pagination.total}
                   </div>
                 </div>
+                {sellerSettlement.summary.deductionBreakdown ? (
+                  <div className="table-secondary-row grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <div className="label-meta">Order value</div>
+                      <div className="mt-2 text-primary">
+                        {sellerSettlement.summary.deductionBreakdown.totalOrderValue}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="label-meta">Platform commission</div>
+                      <div className="mt-2 text-primary">
+                        {sellerSettlement.summary.deductionBreakdown.totalCommission}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="label-meta">GST on commission</div>
+                      <div className="mt-2 text-primary">
+                        {sellerSettlement.summary.deductionBreakdown.totalGstOnCommission}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="label-meta">TCS</div>
+                      <div className="mt-2 text-primary">
+                        {sellerSettlement.summary.deductionBreakdown.totalTcs}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="label-meta">TDS</div>
+                      <div className="mt-2 text-primary">
+                        {sellerSettlement.summary.deductionBreakdown.totalTds}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="label-meta">Total deductions</div>
+                      <div className="mt-2 font-semibold text-primary">
+                        {sellerSettlement.summary.deductionBreakdown.totalDeductions}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
               </div>
               <Link href={`/settlements?sellerId=${seller.id}`} className="btn-ghost mt-4 w-full">
                 View seller settlements

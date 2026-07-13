@@ -6,7 +6,7 @@ import { PageHeader } from '../../../../components/PageHeader';
 import { StatusBadge } from '../../../../components/StatusBadge';
 import { Tabs } from '../../../../components/Tabs';
 import { UpdateShippingAction } from '../../../../features/orders/UpdateShippingAction';
-import { fetchOrderDetail, fetchOrderShipping } from '../../../../lib/admin-data';
+import { fetchOrderDetail, fetchOrderInvoice, fetchOrderShipping } from '../../../../lib/admin-data';
 import { formatCurrency } from '../../../../lib/admin-api';
 import { formatFullDateTime, isValidObjectId } from '../../../../lib/format';
 
@@ -29,9 +29,10 @@ const OrderDetailPage = async ({ params, searchParams }: OrderDetailPageProps) =
   const resolved = await searchParams;
   const activeTab = typeof resolved.tab === 'string' ? resolved.tab : 'overview';
 
-  const [order, shipping] = await Promise.all([
+  const [order, shipping, invoice] = await Promise.all([
     fetchOrderDetail(id),
     fetchOrderShipping(id),
+    fetchOrderInvoice(id).catch(() => null),
   ]);
 
   const rawItems = Array.isArray(order.raw.items) ? order.raw.items : [];
@@ -159,6 +160,27 @@ const OrderDetailPage = async ({ params, searchParams }: OrderDetailPageProps) =
               <div className="label-meta">Tax</div>
               <div className="mt-2 text-sm text-primary">{formatCurrency(order.tax)}</div>
             </div>
+          </div>
+          <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-5">
+            <div className="label-meta mr-1">Invoice</div>
+            {invoice?.sellerInvoiceUrl || invoice?.buyerInvoiceUrl ? (
+              <>
+                {invoice.sellerInvoiceUrl ? (
+                  <a href={invoice.sellerInvoiceUrl} target="_blank" rel="noreferrer noopener" className="btn-ghost px-4 text-xs">
+                    Download seller invoice
+                  </a>
+                ) : null}
+                {invoice.buyerInvoiceUrl ? (
+                  <a href={invoice.buyerInvoiceUrl} target="_blank" rel="noreferrer noopener" className="btn-ghost px-4 text-xs">
+                    Download buyer invoice
+                  </a>
+                ) : null}
+              </>
+            ) : (
+              <a href={`/api/orders/${id}/invoice`} target="_blank" rel="noreferrer noopener" className="btn-ghost px-4 text-xs">
+                Download invoice
+              </a>
+            )}
           </div>
         </section>
       )}

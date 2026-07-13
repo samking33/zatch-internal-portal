@@ -26,6 +26,7 @@ type ActionState =
   | { type: 'hold'; payout: AdminPayout }
   | { type: 'release'; payout: AdminPayout }
   | { type: 'bulk-approve'; payouts: AdminPayout[] }
+  | { type: 'mark-paid'; payout: AdminPayout }
   | null;
 
 const getPayoutRowTone = (status: string) => {
@@ -46,6 +47,7 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
   const [actionState, setActionState] = useState<ActionState>(null);
   const [mode, setMode] = useState('UPI');
   const [note, setNote] = useState('');
+  const [utrNumber, setUtrNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -58,6 +60,7 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
     setActionState(null);
     setMode('UPI');
     setNote('');
+    setUtrNumber('');
     setError(null);
   };
 
@@ -106,6 +109,15 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
             }),
           });
           setSelectedIds([]);
+        } else if (actionState.type === 'mark-paid') {
+          await apiClient(`/api/v1/admin/settlements/payouts/mark-paid/${actionState.payout.id}`, {
+            method: 'POST',
+            body: JSON.stringify({
+              ...(utrNumber.trim() ? { utrNumber: utrNumber.trim() } : {}),
+              ...(mode ? { payoutMode: mode } : {}),
+              ...(note.trim() ? { note: note.trim() } : {}),
+            }),
+          });
         }
 
         notify({
@@ -137,7 +149,9 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
           ? 'Release payout'
           : actionState?.type === 'bulk-approve'
             ? 'Bulk approve payouts'
-            : 'Confirm';
+            : actionState?.type === 'mark-paid'
+              ? 'Mark payout as paid'
+              : 'Confirm';
 
   const toggleSelection = (id: string, checked: boolean) => {
     setSelectedIds((current) =>
@@ -181,11 +195,31 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
         stickyLastColumn
         rowTone={(item) => getPayoutRowTone(item.status)}
         secondaryContent={(item) => (
-          <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-4">
-            <span>{item.orderRef || item.orderId || 'Order reference unavailable'}</span>
-            <span>{item.adminNote || item.holdReason || item.failureReason || 'No note recorded'}</span>
-            <span>{item.payoutMode || 'Payout mode not assigned'}</span>
-            <span>{item.createdAt ? formatFullDateTime(item.createdAt) : 'Unknown'}</span>
+          <div className="space-y-2">
+            <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-4">
+              <span>{item.orderRef || item.orderId || 'Order reference unavailable'}</span>
+              <span>{item.adminNote || item.holdReason || item.failureReason || 'No note recorded'}</span>
+              <span>{item.payoutMode || 'Payout mode not assigned'}</span>
+              <span>{item.createdAt ? formatFullDateTime(item.createdAt) : 'Unknown'}</span>
+            </div>
+            {item.breakdown ? (
+              <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-4">
+                <span>GST on commission {formatCurrency(item.breakdown.gstOnCommission)}</span>
+                <span>TCS {formatCurrency(item.breakdown.tcs)} · TDS {formatCurrency(item.breakdown.tds)}</span>
+                <span>Total deductions {formatCurrency(item.breakdown.totalDeductions)}</span>
+                <span className="font-semibold text-primary">
+                  Net earnings {formatCurrency(item.breakdown.netSellerEarnings)}
+                </span>
+              </div>
+            ) : null}
+            {item.utrNumber || item.settlementDate ? (
+              <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-4">
+                {item.utrNumber ? <span>UTR {item.utrNumber}</span> : null}
+                {item.settlementDate ? (
+                  <span>Settled {formatFullDateTime(item.settlementDate)}</span>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         )}
         actions={
@@ -270,9 +304,19 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
               const isTerminal = ['paid', 'failed'].includes(item.status);
               const isHeld = item.status === 'hold';
               const isPending = item.status === 'pending';
+              const canMarkPaid = ['approved', 'processing'].includes(item.status.toLowerCase());
 
               return (
                 <div className="flex items-center justify-end gap-2">
+                  {canMarkPaid ? (
+                    <button
+                      type="button"
+                      className="btn-success px-3 text-xs"
+                      onClick={() => setActionState({ type: 'mark-paid', payout: item })}
+                    >
+                      Mark paid
+                    </button>
+                  ) : null}
                   {isHeld ? (
                     <button
                       type="button"
@@ -322,6 +366,15 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
                         >
                           Approve payout
                         </button>
+                        {canMarkPaid ? (
+                          <button
+                            type="button"
+                            className="menu-action-success"
+                            onClick={() => setActionState({ type: 'mark-paid', payout: item })}
+                          >
+                            Mark as paid
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           className="menu-action-danger"
@@ -349,7 +402,9 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
               ? 'Place this payout on hold with a reason.'
               : actionState?.type === 'release'
                 ? 'Release this payout back into the approval queue.'
-                : 'Approve all selected payouts using the bulk approve route.'
+                : actionState?.type === 'mark-paid'
+                  ? 'Record this payout as manually paid, with the bank transfer reference if available.'
+                  : 'Approve all selected payouts using the bulk approve route.'
         }
         confirmLabel={actionLabel}
         onConfirm={submit}
@@ -357,7 +412,45 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
         loading={isPending}
         tone={actionState?.type === 'hold' ? 'reject' : 'approve'}
       >
-        {actionState?.type === 'approve' || actionState?.type === 'bulk-approve' ? (
+        {actionState?.type === 'mark-paid' ? (
+          <div className="space-y-3">
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
+                UTR number <span className="normal-case text-secondary">(optional)</span>
+              </span>
+              <input
+                type="text"
+                value={utrNumber}
+                onChange={(event) => setUtrNumber(event.target.value)}
+                placeholder="UTR123456789"
+                className="input-base w-full"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
+                Payout mode
+              </span>
+              <select value={mode} onChange={(event) => setMode(event.target.value)} className="select-base w-full">
+                <option value="UPI">UPI</option>
+                <option value="NEFT">NEFT</option>
+                <option value="IMPS">IMPS</option>
+                <option value="RTGS">RTGS</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
+                Note <span className="normal-case text-secondary">(optional)</span>
+              </span>
+              <textarea
+                rows={3}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Manual bank transfer done"
+                className="textarea-base w-full"
+              />
+            </label>
+          </div>
+        ) : actionState?.type === 'approve' || actionState?.type === 'bulk-approve' ? (
           <div className="space-y-3">
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
