@@ -11,7 +11,7 @@ type OverflowMenuProps = {
 
 export const OverflowMenu = ({ align = 'right', label = 'More actions', children }: OverflowMenuProps) => (
   <details className="menu-disclosure relative inline-block text-left">
-    <summary className="btn-icon h-8 w-8 border-transparent bg-transparent" aria-label={label} title={label}>
+    <summary className="btn-icon h-10 w-10 border-transparent bg-transparent sm:h-8 sm:w-8" aria-label={label} title={label}>
       <MoreHorizontalIcon className="h-4 w-4" />
     </summary>
     <div className={`menu-panel top-[calc(100%+0.25rem)] ${align === 'right' ? 'right-0' : 'left-0'} w-52`}>

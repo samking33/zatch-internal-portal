@@ -17,7 +17,7 @@ import {
 } from '../../../../features/orders/filters';
 import { fetchSellerOrderGroupPage } from '../../../../lib/admin-data';
 import { formatCurrency } from '../../../../lib/admin-api';
-import { EMPTY_VALUE, clampLimit, clampPage, formatShortDate } from '../../../../lib/format';
+import { clampLimit, clampPage, formatShortDate } from '../../../../lib/format';
 
 type SellerOrdersPageProps = {
   searchParams: Promise<SearchParams>;
@@ -193,9 +193,7 @@ const SellerOrdersPage = async ({ searchParams }: SellerOrdersPageProps) => {
                 // Upstream refuses to clear a seller with no delivered orders.
                 group.isCleared || group.deliveredOrders > 0 ? (
                   <SellerClearedAction sellerId={group.sellerId} sellerName={group.businessName || group.sellerName || 'seller'} isCleared={group.isCleared} />
-                ) : (
-                  <span className="text-sm text-secondary">{EMPTY_VALUE}</span>
-                ),
+                ) : null,
             },
           ]}
         />

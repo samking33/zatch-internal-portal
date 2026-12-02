@@ -105,7 +105,7 @@ const DashboardPage = async () => {
               {
                 key: 'created',
                 header: 'Joined',
-                priority: 'action',
+                className: 'text-right',
                 render: (item) => formatRelativeTime(item.createdAt),
               },
             ]}
@@ -143,7 +143,7 @@ const DashboardPage = async () => {
               {
                 key: 'amount',
                 header: 'Amount',
-                priority: 'action',
+                className: 'text-right',
                 render: (item) => formatCurrency(item.sellerAmount),
               },
             ]}
@@ -179,7 +179,7 @@ const DashboardPage = async () => {
               {
                 key: 'total',
                 header: 'Total',
-                priority: 'action',
+                className: 'text-right',
                 render: (item) => formatCurrency(item.total),
               },
             ]}
@@ -220,7 +220,7 @@ const DashboardPage = async () => {
               {
                 key: 'total',
                 header: 'Total',
-                priority: 'action',
+                className: 'text-right',
                 render: (item) => formatCurrency(item.total),
               },
             ]}

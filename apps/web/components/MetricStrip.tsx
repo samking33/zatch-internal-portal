@@ -8,7 +8,7 @@ export type MetricItem = {
 };
 
 export const MetricStrip = ({ items }: { items: MetricItem[] }) => (
-  <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
     {items.map((item) => (
       <div key={item.label} className="metric-card">
         <dt className="metric-label">{item.label}</dt>

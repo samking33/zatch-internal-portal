@@ -142,7 +142,7 @@
 
   /* Buttons */
   .btn-base {
-    @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-sm sm:h-9 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .btn-primary {
@@ -174,17 +174,17 @@
   }
 
   .btn-icon {
-    @apply inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card text-secondary transition-colors hover:bg-[var(--surface-muted)] hover:text-primary;
+    @apply inline-flex h-10 w-10 items-center justify-center rounded-md border sm:h-9 sm:w-9 border-border bg-card text-secondary transition-colors hover:bg-[var(--surface-muted)] hover:text-primary;
   }
 
   /* Form controls */
   .input-base,
   .select-base {
-    @apply h-9 rounded-md border border-border bg-card px-3 text-sm text-primary transition-colors placeholder:text-muted focus:border-[color:var(--accent)] disabled:bg-[var(--surface-muted)];
+    @apply h-10 rounded-md border border-border bg-card px-3 text-base text-primary sm:h-9 sm:text-sm transition-colors placeholder:text-muted focus:border-[color:var(--accent)] disabled:bg-[var(--surface-muted)];
   }
 
   .textarea-base {
-    @apply rounded-md border border-border bg-card px-3 py-2 text-sm text-primary transition-colors placeholder:text-muted focus:border-[color:var(--accent)] disabled:bg-[var(--surface-muted)];
+    @apply rounded-md border border-border bg-card px-3 py-2 text-base text-primary sm:text-sm transition-colors placeholder:text-muted focus:border-[color:var(--accent)] disabled:bg-[var(--surface-muted)];
   }
 
   /* Status badge (see components/StatusBadge.tsx for colours) */
@@ -219,7 +219,7 @@
   }
 
   .metric-value {
-    @apply mt-1 break-words text-2xl font-semibold leading-8 text-primary;
+    @apply mt-1 break-words text-xl font-semibold leading-7 text-primary sm:text-2xl sm:leading-8;
   }
 
   .metric-helper {
@@ -232,7 +232,7 @@
   }
 
   .menu-action {
-    @apply inline-flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm text-primary transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex w-full items-center justify-between rounded px-3 py-2.5 text-left sm:py-2 text-sm text-primary transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .menu-action-success {
@@ -255,7 +255,7 @@
 
   /* Filter chips: quick filters and segmented links */
   .filter-chip {
-    @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-secondary transition-colors hover:text-primary;
+    @apply inline-flex h-9 items-center gap-1.5 rounded-full border sm:h-7 border-border bg-card px-3 text-xs font-medium text-secondary transition-colors hover:text-primary;
   }
 
   .filter-chip-active {
@@ -272,5 +272,120 @@
 
   .scrollbar-thin {
     scrollbar-width: thin;
+  }
+}
+
+/* Phones: table rows become cards. Inputs use 16px text above so iOS does not zoom on focus. */
+@media (max-width: 767.98px) {
+  /* Cards never scroll sideways, and row menus must not be clipped. */
+  .table-card,
+  .table-wrap {
+    overflow: visible;
+  }
+
+  .data-table,
+  .data-table > tbody {
+    display: block;
+  }
+
+  .data-table > thead {
+    display: none;
+  }
+
+  .data-table > tbody > tr {
+    display: block;
+    position: relative;
+    padding: 0.75rem 1rem;
+  }
+
+  .data-table > tbody > tr:has(> td[data-select]) {
+    padding-right: 3rem;
+  }
+
+  .data-table > tbody > tr:has(> td[data-select]) > td[data-action] {
+    margin-right: -2rem;
+  }
+
+  /* A row's expandable details continue its card. */
+  .data-table > tbody > tr:has(> td[colspan]) {
+    padding-top: 0;
+  }
+
+  .data-table > tbody > tr > td:not(.hidden) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+    position: static;
+    text-align: left;
+  }
+
+  .data-table > tbody > tr > td + td {
+    margin-top: 0.375rem;
+  }
+
+  .data-table > tbody > tr > td[data-label] {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .data-table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+  }
+
+  .data-table > tbody > tr > td[data-action] {
+    margin-top: 0.75rem;
+    text-align: right;
+  }
+
+  /* A lone "more" menu goes in the card's top-right corner. */
+  .data-table > tbody > tr:has(> td[data-action] > div > .menu-disclosure:only-child) {
+    padding-right: 3.5rem;
+  }
+
+  .data-table > tbody > tr > td[data-action]:has(> div > .menu-disclosure:only-child) {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    margin-top: 0;
+  }
+
+  /* Two-column tables stay one line: name left, value right. */
+  .data-table > tbody > tr:has(> td:last-child:nth-child(2)) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .data-table > tbody > tr:has(> td:last-child:nth-child(2)) > td {
+    margin-top: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .data-table > tbody > tr:has(> td:last-child:nth-child(2)) > td::before {
+    display: none;
+  }
+
+  /* Row checkbox sits in the card's top-right corner. */
+  .data-table > tbody > tr > td[data-select] {
+    position: absolute;
+    top: 0.75rem;
+    right: 1rem;
+  }
+
+  .data-table > tbody > tr > td[data-select] input[type='checkbox'] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .data-table > tbody > tr > td[data-select] + td {
+    margin-top: 0;
+  }
+
+  .data-table > tbody > tr > td[data-action]:has(> div:empty) {
+    display: none;
   }
 }

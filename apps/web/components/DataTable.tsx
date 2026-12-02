@@ -28,9 +28,10 @@ type DataTableProps<T> = {
   secondaryContent?: (item: T) => ReactNode;
 };
 
+// Below md each row is a card (see .data-table in globals.css), so secondary columns stay visible there.
 const priorityClassMap = {
   primary: '',
-  secondary: 'hidden md:table-cell',
+  secondary: '',
   tertiary: 'hidden xl:table-cell',
   action: 'text-right',
 } as const;
@@ -59,6 +60,9 @@ export const DataTable = <T,>({
   rowTone,
   secondaryContent,
 }: DataTableProps<T>) => {
+  // A header-less, non-action column is a row checkbox; the first other column is the card title.
+  const isSelect = (column: DataTableColumn<T>) => !column.header && column.priority !== 'action';
+  const titleIndex = Math.max(0, columns.findIndex((column) => !isSelect(column)));
   const stickyClass = (index: number) =>
     stickyLastColumn && index === columns.length - 1 ? 'sticky right-0 bg-card' : '';
 
@@ -79,7 +83,7 @@ export const DataTable = <T,>({
       ) : (
         <>
           <div className="table-wrap scrollbar-thin">
-            <table className="min-w-full text-sm">
+            <table className="data-table min-w-full text-sm">
               <thead className="bg-subtle">
                 <tr className="border-b border-border">
                   {columns.map((column, columnIndex) => (
@@ -112,11 +116,19 @@ export const DataTable = <T,>({
                         {columns.map((column, columnIndex) => (
                           <td
                             key={column.key}
+                            // Card labels on small screens; the first column is the card title.
+                            data-label={
+                              columnIndex > titleIndex && column.header && column.priority !== 'action'
+                                ? column.header
+                                : undefined
+                            }
+                            data-action={column.priority === 'action' ? '' : undefined}
+                            data-select={isSelect(column) ? '' : undefined}
                             className={`align-top text-primary ${density === 'compact' ? 'px-4 py-2.5' : 'px-4 py-3.5'} ${
                               column.className ?? ''
                             } ${priorityClassMap[column.priority ?? 'primary']} ${stickyClass(columnIndex)}`}
                           >
-                            {column.render(item)}
+                            <div className="min-w-0">{column.render(item)}</div>
                           </td>
                         ))}
                       </tr>

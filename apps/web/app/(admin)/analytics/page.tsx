@@ -127,7 +127,7 @@ const AnalyticsPage = async ({ searchParams }: AnalyticsPageProps) => {
               {
                 key: 'conversion',
                 header: 'Conversion',
-                priority: 'action',
+                className: 'text-right',
                 render: (item) => formatRate(item.conversionRate),
               },
             ]}

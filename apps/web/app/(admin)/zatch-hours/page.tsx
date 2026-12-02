@@ -83,7 +83,7 @@ const ZatchHoursPage = async () => {
           {
             key: 'products',
             header: 'Active products',
-            priority: 'action',
+            className: 'text-right',
             render: (seller) => seller.activeProducts,
           },
         ]}

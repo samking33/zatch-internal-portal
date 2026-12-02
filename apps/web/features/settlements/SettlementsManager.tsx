@@ -458,11 +458,6 @@ export const SettlementsManager = ({
                 ) : (
                   <span className="break-all md:break-normal md:whitespace-nowrap">{payoutLabel(item)}</span>
                 )}
-                {/* Below md the net and status columns are hidden, so show them here. */}
-                <div className="mt-1 flex flex-wrap items-center gap-2 md:hidden">
-                  <StatusBadge status={item.status} />
-                  <span className="text-sm font-medium">{money(item.sellerAmount)}</span>
-                </div>
               </>
             ),
           },
@@ -470,6 +465,7 @@ export const SettlementsManager = ({
             key: 'seller',
             header: 'Seller',
             priority: 'secondary',
+            className: 'min-w-[10rem]',
             render: (item) =>
               item.sellerId ? (
                 <Link href={`/sellers/${item.sellerId}`} className="link">

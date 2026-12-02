@@ -46,7 +46,7 @@ export const Pagination = ({ page, totalPages, totalItems, pageSize, onPageChang
       <div className="flex flex-wrap items-center gap-1">
         <button
           type="button"
-          className="btn-icon h-8 w-8"
+          className="btn-icon sm:h-8 sm:w-8"
           onClick={() => onPageChange(page - 1)}
           disabled={page === 1}
           aria-label="Previous page"
@@ -75,7 +75,7 @@ export const Pagination = ({ page, totalPages, totalItems, pageSize, onPageChang
         )}
         <button
           type="button"
-          className="btn-icon h-8 w-8"
+          className="btn-icon sm:h-8 sm:w-8"
           onClick={() => onPageChange(page + 1)}
           disabled={page === totalPages}
           aria-label="Next page"

@@ -31,7 +31,9 @@ export const FilterToolbar = ({
     {hiddenFields}
     <div className="flex flex-col gap-2 lg:flex-row lg:items-end">
       {search ? <div className="min-w-0 flex-1">{search}</div> : null}
-      {primaryFilters ? <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">{primaryFilters}</div> : null}
+      {primaryFilters ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap [&_select]:w-full sm:[&_select]:w-auto">{primaryFilters}</div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
         {secondaryFilters ? (
           <details className="menu-disclosure group relative">
@@ -52,6 +54,11 @@ export const FilterToolbar = ({
         </button>
       </div>
     </div>
-    {quickFilters ? <div className="flex flex-wrap items-center gap-2">{quickFilters}</div> : null}
+    {quickFilters ? (
+      // One swipeable row on phones instead of several wrapped rows.
+      <div className="scrollbar-thin -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0 [&>*]:shrink-0">
+        {quickFilters}
+      </div>
+    ) : null}
   </form>
 );
