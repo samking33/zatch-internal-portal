@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, useTransition } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import type { AdminListResult, AdminPayout } from '../../lib/admin-api';
-import { formatCurrency } from '../../lib/admin-api';
+import { PAYOUT_MODES, formatCurrency, isRecord, payoutStatusReason } from '../../lib/admin-api';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { DataTable } from '../../components/DataTable';
 import { EmptyState } from '../../components/EmptyState';
@@ -13,230 +14,401 @@ import { OverflowMenu } from '../../components/OverflowMenu';
 import { QueryPagination } from '../../components/QueryPagination';
 import { StatusBadge } from '../../components/StatusBadge';
 import { apiClient } from '../../lib/api-client';
-import { formatFullDateTime } from '../../lib/format';
+import { EMPTY_VALUE, formatFullDateTime, formatShortDate } from '../../lib/format';
 import { useSession } from '../../lib/hooks/useSession';
 
 type SettlementsManagerProps = {
   result: AdminListResult<AdminPayout>;
   queryParams: Record<string, string>;
+  emptyLabel: string;
+  clearFiltersHref?: string | undefined;
 };
 
 type ActionState =
-  | { type: 'approve'; payout: AdminPayout }
-  | { type: 'hold'; payout: AdminPayout }
-  | { type: 'release'; payout: AdminPayout }
-  | { type: 'bulk-approve'; payouts: AdminPayout[] }
-  | { type: 'mark-paid'; payout: AdminPayout }
-  | null;
+  | { type: 'approve' | 'hold' | 'release' | 'mark-paid'; payout: AdminPayout }
+  | { type: 'bulk-approve'; payouts: AdminPayout[] };
 
-const getPayoutRowTone = (status: string) => {
-  const normalized = status.toLowerCase();
+type BulkFailure = { label: string; reason: string };
 
-  if (normalized === 'paid') return 'success' as const;
-  if (normalized === 'hold' || normalized === 'failed') return 'danger' as const;
-  if (normalized === 'pending') return 'warning' as const;
-  if (normalized === 'approved' || normalized === 'processing') return 'brand' as const;
+// Status rules from adminSettlementController.js.
+const canApprove = (status: string) => status === 'pending' || status === 'failed';
+const canHold = (status: string) => status === 'pending';
+const canRelease = (status: string) => status === 'hold';
+const canMarkPaid = (status: string) => ['pending', 'approved', 'processing', 'failed'].includes(status);
 
-  return 'neutral' as const;
+const BASE = '/api/v1/admin/settlements/payouts';
+
+// Always orderTotal − net, so legacy payouts without a breakdown add up too.
+const deductionsOf = (payout: AdminPayout) =>
+  Math.round((payout.orderTotal - payout.sellerAmount) * 100) / 100;
+
+const payoutLabel = (payout: AdminPayout) => payout.orderRef || payout.orderId || payout.id;
+
+// bulk-approve always answers 200; failures come back in results.failed.
+const readBulkResult = (data: unknown) => {
+  const results = isRecord(data) && isRecord(data.results) ? data.results : {};
+  const list = (key: string) => (Array.isArray(results[key]) ? results[key].filter(isRecord) : []);
+
+  return {
+    succeeded: list('success').length,
+    failed: list('failed').map((item) => ({
+      payoutId: typeof item.payoutId === 'string' ? item.payoutId : '',
+      reason: typeof item.reason === 'string' && item.reason ? item.reason : 'Failed',
+    })),
+  };
 };
 
-export const SettlementsManager = ({ result, queryParams }: SettlementsManagerProps) => {
+// Upstream sends each payout to Razorpay one by one with no idempotency key, so keep a batch
+// well inside the 30 s proxy timeout; a timed-out batch keeps running upstream.
+const MAX_BULK = 10;
+
+// OverflowMenu is a <details>; close it once an item is chosen.
+const closeMenu = (event: MouseEvent<HTMLElement>) =>
+  event.currentTarget.closest('details')?.removeAttribute('open');
+
+const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div>
+    <dt className="label-meta">{label}</dt>
+    <dd className="mt-0.5 text-sm text-primary">{children}</dd>
+  </div>
+);
+
+export const SettlementsManager = ({
+  result,
+  queryParams,
+  emptyLabel,
+  clearFiltersHref,
+}: SettlementsManagerProps) => {
   const router = useRouter();
   const { notify } = useSession();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [actionState, setActionState] = useState<ActionState>(null);
-  const [mode, setMode] = useState('UPI');
+  const [action, setAction] = useState<ActionState | null>(null);
+  const [mode, setMode] = useState<string>('UPI');
   const [note, setNote] = useState('');
   const [utrNumber, setUtrNumber] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [busy, setBusy] = useState(false);
+  const [bulkFailures, setBulkFailures] = useState<BulkFailure[]>([]);
 
-  const selectedPayouts = useMemo(
-    () => result.items.filter((item) => selectedIds.includes(item.id)),
-    [result.items, selectedIds],
-  );
+  const selectable = result.items.filter((item) => canApprove(item.status));
+  const selected = selectable.filter((item) => selectedIds.includes(item.id));
+  const selectLimit = Math.min(selectable.length, MAX_BULK);
+  const allSelected = selectLimit > 0 && selected.length === selectLimit;
 
-  const resetModal = () => {
-    setActionState(null);
-    setMode('UPI');
+  const openAction = (next: ActionState) => {
+    setAction(next);
+    setMode(next.type === 'mark-paid' ? 'NEFT' : 'UPI');
     setNote('');
     setUtrNumber('');
     setError(null);
   };
 
-  const submit = () => {
-    if (!actionState) {
-      return;
-    }
-
-    if ((actionState.type === 'hold' || actionState.type === 'release') && note.trim().length === 0) {
-      setError(actionState.type === 'hold' ? 'Hold reason is required' : 'Release note is required');
-      return;
-    }
-
-    setError(null);
-
-    startTransition(async () => {
-      try {
-        if (actionState.type === 'approve') {
-          await apiClient(`/api/v1/admin/settlements/payouts/approve/${actionState.payout.id}`, {
-            method: 'POST',
-            body: JSON.stringify({
-              mode,
-              ...(note.trim() ? { note: note.trim() } : {}),
-            }),
-          });
-        } else if (actionState.type === 'hold') {
-          await apiClient(`/api/v1/admin/settlements/payouts/hold/${actionState.payout.id}`, {
-            method: 'POST',
-            body: JSON.stringify({
-              reason: note.trim(),
-            }),
-          });
-        } else if (actionState.type === 'release') {
-          await apiClient(`/api/v1/admin/settlements/payouts/release/${actionState.payout.id}`, {
-            method: 'POST',
-            body: JSON.stringify({
-              note: note.trim(),
-            }),
-          });
-        } else if (actionState.type === 'bulk-approve') {
-          await apiClient('/api/v1/admin/settlements/payouts/bulk-approve', {
-            method: 'POST',
-            body: JSON.stringify({
-              payoutIds: actionState.payouts.map((item) => item.id),
-              mode,
-            }),
-          });
-          setSelectedIds([]);
-        } else if (actionState.type === 'mark-paid') {
-          await apiClient(`/api/v1/admin/settlements/payouts/mark-paid/${actionState.payout.id}`, {
-            method: 'POST',
-            body: JSON.stringify({
-              ...(utrNumber.trim() ? { utrNumber: utrNumber.trim() } : {}),
-              ...(mode ? { payoutMode: mode } : {}),
-              ...(note.trim() ? { note: note.trim() } : {}),
-            }),
-          });
-        }
-
-        notify({
-          type: 'success',
-          title: 'Settlement updated',
-          description: 'The payout action completed successfully.',
-        });
-        resetModal();
-        router.refresh();
-      } catch (requestError) {
-        const message =
-          requestError instanceof Error ? requestError.message : 'Settlement action failed';
-        setError(message);
-        notify({
-          type: 'error',
-          title: 'Settlement action failed',
-          description: message,
-        });
-      }
-    });
+  const closeAction = () => {
+    if (!busy) setAction(null);
   };
 
-  const actionLabel =
-    actionState?.type === 'approve'
-      ? 'Approve payout'
-      : actionState?.type === 'hold'
-        ? 'Hold payout'
-        : actionState?.type === 'release'
-          ? 'Release payout'
-          : actionState?.type === 'bulk-approve'
-            ? 'Bulk approve payouts'
-            : actionState?.type === 'mark-paid'
-              ? 'Mark payout as paid'
-              : 'Confirm';
+  const post = (path: string, body: Record<string, unknown>) =>
+    apiClient(`${BASE}/${path}`, { method: 'POST', body: JSON.stringify(body) });
 
-  const toggleSelection = (id: string, checked: boolean) => {
-    setSelectedIds((current) =>
-      checked ? [...current, id] : current.filter((value) => value !== id),
+  const submit = async () => {
+    if (!action || busy) return;
+
+    const trimmedNote = note.trim();
+    const trimmedUtr = utrNumber.trim();
+
+    if (action.type === 'hold' && !trimmedNote) {
+      setError('Reason is required.');
+      return;
+    }
+    if (action.type === 'mark-paid' && !trimmedUtr) {
+      setError('UTR number is required.');
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+
+    try {
+      if (action.type === 'bulk-approve') {
+        const response = await post('bulk-approve', {
+          payoutIds: action.payouts.map((item) => item.id),
+          mode,
+        });
+        const { succeeded, failed } = readBulkResult(response.data);
+        const labels = new Map(action.payouts.map((item) => [item.id, payoutLabel(item)]));
+
+        setBulkFailures(
+          failed.map((item) => ({ label: labels.get(item.payoutId) ?? item.payoutId, reason: item.reason })),
+        );
+        setSelectedIds([]);
+        notify(
+          succeeded > 0
+            ? { type: 'success', title: `${succeeded} ${succeeded === 1 ? 'payout' : 'payouts'} approved` }
+            : { type: 'error', title: 'No payouts approved' },
+        );
+      } else {
+        const { payout } = action;
+
+        if (action.type === 'approve') {
+          await post(`approve/${payout.id}`, { mode, ...(trimmedNote ? { note: trimmedNote } : {}) });
+          notify({ type: 'success', title: 'Payout approved' });
+        } else if (action.type === 'hold') {
+          await post(`hold/${payout.id}`, { reason: trimmedNote });
+          notify({ type: 'success', title: 'Payout held' });
+        } else if (action.type === 'release') {
+          await post(`release/${payout.id}`, trimmedNote ? { note: trimmedNote } : {});
+          notify({ type: 'success', title: 'Payout released' });
+        } else {
+          await post(`mark-paid/${payout.id}`, {
+            utrNumber: trimmedUtr,
+            payoutMode: mode,
+            ...(trimmedNote ? { note: trimmedNote } : {}),
+          });
+          notify({ type: 'success', title: 'Payout marked paid' });
+        }
+      }
+
+      setAction(null);
+      router.refresh();
+    } catch (requestError) {
+      const message = requestError instanceof Error ? requestError.message : 'Something went wrong.';
+      // An approve that errors or times out may still be paying out upstream. Close and reload so
+      // the same payouts can't be resent from a stale list.
+      if (action.type === 'approve' || action.type === 'bulk-approve') {
+        setAction(null);
+        setSelectedIds([]);
+        notify({ type: 'error', title: message, description: 'Check payout statuses before retrying.' });
+        router.refresh();
+      } else {
+        setError(message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const modal = (() => {
+    if (!action) return null;
+
+    if (action.type === 'bulk-approve') {
+      const total = action.payouts.reduce((sum, item) => sum + item.sellerAmount, 0);
+      return {
+        title: `Approve ${action.payouts.length} ${action.payouts.length === 1 ? 'payout' : 'payouts'}?`,
+        description: `Sends ${formatCurrency(total)} through Razorpay.`,
+        confirmLabel: 'Approve',
+        tone: 'approve' as const,
+      };
+    }
+
+    const ref = payoutLabel(action.payout);
+    const amount = formatCurrency(action.payout.sellerAmount);
+
+    switch (action.type) {
+      case 'approve':
+        return {
+          title: `Approve payout for ${ref}?`,
+          description: `Sends ${amount} to the seller through Razorpay.`,
+          confirmLabel: 'Approve',
+          tone: 'approve' as const,
+        };
+      case 'hold':
+        return { title: `Hold payout for ${ref}?`, confirmLabel: 'Hold', tone: 'reject' as const };
+      case 'release':
+        return {
+          title: `Release payout for ${ref}?`,
+          description: 'It goes back to Pending.',
+          confirmLabel: 'Release',
+          tone: 'default' as const,
+        };
+      case 'mark-paid':
+        return {
+          title: `Mark ${ref} paid?`,
+          description: `Records a ${amount} transfer made outside Razorpay.`,
+          confirmLabel: 'Mark paid',
+          tone: 'approve' as const,
+        };
+    }
+  })();
+
+  const modeField = (
+    <div>
+      <label htmlFor="payout-mode" className="field-label">
+        Mode
+      </label>
+      <select
+        id="payout-mode"
+        value={mode}
+        onChange={(event) => setMode(event.target.value)}
+        className="select-base w-full"
+      >
+        {PAYOUT_MODES.map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
+  const noteField = (label: string, required = false) => (
+    <div>
+      <label htmlFor="payout-note" className="field-label">
+        {label}
+      </label>
+      <textarea
+        id="payout-note"
+        rows={3}
+        required={required}
+        maxLength={500}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+        className="textarea-base w-full"
+      />
+    </div>
+  );
+
+  const actionButton = (label: string, next: ActionState, className = 'menu-action') => (
+    <button
+      type="button"
+      className={className}
+      onClick={(event) => {
+        closeMenu(event);
+        openAction(next);
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  const renderActions = (item: AdminPayout) => {
+    const { status } = item;
+    const primary = canApprove(status)
+      ? { label: 'Approve', next: { type: 'approve' as const, payout: item } }
+      : canRelease(status)
+        ? { label: 'Release', next: { type: 'release' as const, payout: item } }
+        : canMarkPaid(status)
+          ? { label: 'Mark paid', next: { type: 'mark-paid' as const, payout: item } }
+          : null;
+    const showMarkPaidInMenu = canMarkPaid(status) && primary?.next.type !== 'mark-paid';
+
+    return (
+      <div className="flex items-center justify-end gap-1">
+        {primary ? actionButton(primary.label, primary.next, 'btn-ghost') : null}
+        <OverflowMenu label={`More actions for ${payoutLabel(item)}`}>
+          {canHold(status) ? actionButton('Hold', { type: 'hold', payout: item }, 'menu-action-danger') : null}
+          {showMarkPaidInMenu ? actionButton('Mark paid', { type: 'mark-paid', payout: item }) : null}
+          {item.sellerId ? (
+            <Link
+              href={`/settlements?${new URLSearchParams({ status: 'all', sellerId: item.sellerId }).toString()}`}
+              className="menu-action"
+            >
+              Seller&apos;s payouts
+            </Link>
+          ) : null}
+        </OverflowMenu>
+      </div>
     );
   };
 
+  const renderBreakdown = (item: AdminPayout) => {
+    const b = item.breakdown;
+    const reason = payoutStatusReason(item);
+
+    return (
+      <details>
+        <summary className="cursor-pointer text-xs font-medium text-secondary hover:text-primary">
+          Breakdown
+        </summary>
+        <dl className="table-secondary-row mt-2 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
+          <Detail label="Order total">{formatCurrency(item.orderTotal)}</Detail>
+          <Detail label="Shipping">{b ? formatCurrency(b.shippingCharges) : EMPTY_VALUE}</Detail>
+          <Detail label="Commission">{formatCurrency(item.commission)}</Detail>
+          <Detail label="GST on commission">{b ? formatCurrency(b.gstOnCommission) : EMPTY_VALUE}</Detail>
+          <Detail label="TCS">{b ? formatCurrency(b.tcs) : EMPTY_VALUE}</Detail>
+          <Detail label="TDS">{b?.tdsApplicable ? formatCurrency(b.tds) : EMPTY_VALUE}</Detail>
+          <Detail label="Deductions">{formatCurrency(deductionsOf(item))}</Detail>
+          <Detail label="Net payout">{formatCurrency(item.sellerAmount)}</Detail>
+          <Detail label="Delivered">{formatFullDateTime(item.deliveredAt)}</Detail>
+          <Detail label="Approved">{formatFullDateTime(item.approvedAt)}</Detail>
+          <Detail label="Paid">{formatFullDateTime(item.paidAt)}</Detail>
+          <Detail label="Mode">{item.approvedAt || item.paidAt ? item.payoutMode : EMPTY_VALUE}</Detail>
+          <Detail label="UTR">{item.utrNumber || EMPTY_VALUE}</Detail>
+          {reason ? <Detail label={item.status === 'hold' ? 'Hold reason' : 'Failure reason'}>{reason}</Detail> : null}
+          {item.adminNote ? <Detail label="Note">{item.adminNote}</Detail> : null}
+        </dl>
+      </details>
+    );
+  };
+
+  const money = (value: number) => <span className="whitespace-nowrap">{formatCurrency(value)}</span>;
+
   return (
     <>
-      <div className="action-band flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="chart-meta text-[color:var(--metric-positive)]">Bulk settlement controls</div>
-          <div className="mt-2 text-sm text-secondary">
-            Select payout rows for controlled bulk approval, or act on individual rows from the table edge.
+      {bulkFailures.length > 0 ? (
+        <div role="alert" className="alert-error flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-medium">
+              {bulkFailures.length} {bulkFailures.length === 1 ? 'payout' : 'payouts'} not approved
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {bulkFailures.map((item) => (
+                <li key={item.label}>
+                  {item.label}: {item.reason}
+                </li>
+              ))}
+            </ul>
           </div>
+          <button type="button" className="btn-ghost" onClick={() => setBulkFailures([])}>
+            Dismiss
+          </button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="filter-chip">
-            Selected: {selectedPayouts.length}
-          </span>
-          <span className="filter-chip">
-            Visible records: {result.pagination.total}
-          </span>
-        </div>
-      </div>
+      ) : null}
 
       <DataTable
         data={result.items}
         getRowKey={(item) => item.id}
-        title="Payout queue"
-        description="Approve, hold, release, and bulk approve payouts through the settlement routes without overwhelming the default scan path."
-        tone="finance"
-        legend={
-          <>
-            <span className="filter-chip-active">Pending approvals surface in amber</span>
-            <span className="filter-chip">Paid records settle into green</span>
-          </>
-        }
-        resultCount={`Page ${result.pagination.page} of ${result.pagination.totalPages}`}
-        density="compact"
+        resultCount={`${result.pagination.total} ${result.pagination.total === 1 ? 'payout' : 'payouts'}`}
         stickyLastColumn
-        rowTone={(item) => getPayoutRowTone(item.status)}
-        secondaryContent={(item) => (
-          <div className="space-y-2">
-            <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-4">
-              <span>{item.orderRef || item.orderId || 'Order reference unavailable'}</span>
-              <span>{item.adminNote || item.holdReason || item.failureReason || 'No note recorded'}</span>
-              <span>{item.payoutMode || 'Payout mode not assigned'}</span>
-              <span>{item.createdAt ? formatFullDateTime(item.createdAt) : 'Unknown'}</span>
-            </div>
-            {item.breakdown ? (
-              <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-4">
-                <span>GST on commission {formatCurrency(item.breakdown.gstOnCommission)}</span>
-                <span>TCS {formatCurrency(item.breakdown.tcs)} · TDS {formatCurrency(item.breakdown.tds)}</span>
-                <span>Total deductions {formatCurrency(item.breakdown.totalDeductions)}</span>
-                <span className="font-semibold text-primary">
-                  Net earnings {formatCurrency(item.breakdown.netSellerEarnings)}
-                </span>
-              </div>
-            ) : null}
-            {item.utrNumber || item.settlementDate ? (
-              <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-4">
-                {item.utrNumber ? <span>UTR {item.utrNumber}</span> : null}
-                {item.settlementDate ? (
-                  <span>Settled {formatFullDateTime(item.settlementDate)}</span>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        )}
+        rowTone={(item) => (item.status === 'failed' ? 'danger' : item.status === 'hold' ? 'warning' : null)}
+        secondaryContent={renderBreakdown}
         actions={
-          selectedPayouts.length > 0 ? (
-            <button
-              type="button"
-              className="btn-primary px-4 text-xs"
-              onClick={() => setActionState({ type: 'bulk-approve', payouts: selectedPayouts })}
-            >
-              Bulk approve ({selectedPayouts.length})
-            </button>
+          selectable.length > 0 ? (
+            <>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() =>
+                  setSelectedIds(allSelected ? [] : selectable.slice(0, MAX_BULK).map((item) => item.id))
+                }
+              >
+                {allSelected
+                  ? 'Clear selection'
+                  : selectable.length > MAX_BULK
+                    ? `Select first ${MAX_BULK}`
+                    : 'Select all'}
+              </button>
+              {selected.length > 0 ? (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => openAction({ type: 'bulk-approve', payouts: selected })}
+                >
+                  Approve {selected.length} selected
+                </button>
+              ) : null}
+            </>
           ) : null
         }
         emptyState={
           <EmptyState
-            title="No payouts found"
-            description="Try a different settlement filter to view more payout records."
+            title={emptyLabel}
+            action={
+              clearFiltersHref ? (
+                <Link href={clearFiltersHref} className="btn-ghost">
+                  Clear filters
+                </Link>
+              ) : undefined
+            }
           />
         }
         footer={
@@ -249,250 +421,170 @@ export const SettlementsManager = ({ result, queryParams }: SettlementsManagerPr
           />
         }
         columns={[
+          ...(selectable.length > 0
+            ? [
+                {
+                  key: 'select',
+                  header: '',
+                  className: 'w-10',
+                  render: (item: AdminPayout) =>
+                    canApprove(item.status) ? (
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(item.id)}
+                        disabled={!selectedIds.includes(item.id) && selected.length >= MAX_BULK}
+                        onChange={(event) =>
+                          setSelectedIds((current) =>
+                            event.target.checked
+                              ? [...current, item.id]
+                              : current.filter((id) => id !== item.id),
+                          )
+                        }
+                        aria-label={`Select ${payoutLabel(item)}`}
+                      />
+                    ) : null,
+                },
+              ]
+            : []),
           {
-            key: 'select',
-            header: '',
-            className: 'w-12',
-            headerClassName: 'w-12',
-            priority: 'primary',
+            key: 'order',
+            header: 'Order',
             render: (item) => (
-              <input
-                type="checkbox"
-                checked={selectedIds.includes(item.id)}
-                onChange={(event) => toggleSelection(item.id, event.target.checked)}
-                aria-label={`Select payout ${item.id}`}
-              />
+              <>
+                {item.orderId ? (
+                  <Link href={`/orders/${item.orderId}`} className="link break-all md:break-normal md:whitespace-nowrap">
+                    {payoutLabel(item)}
+                  </Link>
+                ) : (
+                  <span className="break-all md:break-normal md:whitespace-nowrap">{payoutLabel(item)}</span>
+                )}
+                {/* Below md the net and status columns are hidden, so show them here. */}
+                <div className="mt-1 flex flex-wrap items-center gap-2 md:hidden">
+                  <StatusBadge status={item.status} />
+                  <span className="text-sm font-medium">{money(item.sellerAmount)}</span>
+                </div>
+              </>
             ),
           },
           {
             key: 'seller',
             header: 'Seller',
-            className: 'min-w-[220px]',
-            priority: 'primary',
-            render: (item) => (
-              <div>
-                <div className="font-semibold text-primary">{item.sellerName || 'Seller'}</div>
-                <div className="mt-1 text-xs text-secondary">{item.orderRef || item.orderId}</div>
-              </div>
-            ),
+            priority: 'secondary',
+            render: (item) =>
+              item.sellerId ? (
+                <Link href={`/sellers/${item.sellerId}`} className="link">
+                  {item.sellerBusinessName || item.sellerName}
+                </Link>
+              ) : (
+                EMPTY_VALUE
+              ),
           },
           {
-            key: 'amounts',
-            header: 'Amounts',
-            className: 'min-w-[180px]',
+            key: 'total',
+            header: 'Order total',
+            priority: 'tertiary',
+            className: 'text-right',
+            render: (item) => money(item.orderTotal),
+          },
+          {
+            key: 'commission',
+            header: 'Commission',
+            priority: 'tertiary',
+            className: 'text-right',
+            render: (item) => money(item.commission),
+          },
+          {
+            key: 'deductions',
+            header: 'Deductions',
+            priority: 'tertiary',
+            className: 'text-right',
+            render: (item) => money(deductionsOf(item)),
+          },
+          {
+            key: 'net',
+            header: 'Net payout',
             priority: 'secondary',
-            render: (item) => (
-              <div className="space-y-1 text-sm">
-                <div className="text-primary">Seller {formatCurrency(item.sellerAmount)}</div>
-                <div className="text-secondary">Commission {formatCurrency(item.commission)}</div>
-              </div>
-            ),
+            className: 'text-right font-medium',
+            render: (item) => money(item.sellerAmount),
           },
           {
             key: 'status',
             header: 'Status',
-            className: 'min-w-[120px]',
             priority: 'secondary',
-            render: (item) => <StatusBadge status={item.status} />,
-          },
-          {
-            key: 'actions',
-            header: 'Action',
-            className: 'min-w-[190px]',
-            priority: 'action',
             render: (item) => {
-              const isTerminal = ['paid', 'failed'].includes(item.status);
-              const isHeld = item.status === 'hold';
-              const isPending = item.status === 'pending';
-              const canMarkPaid = ['approved', 'processing'].includes(item.status.toLowerCase());
-
+              const reason = payoutStatusReason(item);
               return (
-                <div className="flex items-center justify-end gap-2">
-                  {canMarkPaid ? (
-                    <button
-                      type="button"
-                      className="btn-success px-3 text-xs"
-                      onClick={() => setActionState({ type: 'mark-paid', payout: item })}
-                    >
-                      Mark paid
-                    </button>
-                  ) : null}
-                  {isHeld ? (
-                    <button
-                      type="button"
-                      className="btn-ghost px-3 text-xs"
-                      onClick={() => setActionState({ type: 'release', payout: item })}
-                    >
-                      Release
-                    </button>
-                  ) : isPending ? (
-                    <button
-                      type="button"
-                      className="btn-success px-3 text-xs"
-                      onClick={() => setActionState({ type: 'approve', payout: item })}
-                    >
-                      Approve
-                    </button>
-                  ) : null}
-                  <OverflowMenu>
-                    {item.orderId ? (
-                      <Link href={`/orders/${item.orderId}`} className="menu-action">
-                        Open order
-                      </Link>
-                    ) : null}
-                    {isHeld ? (
-                      <>
-                        <button
-                          type="button"
-                          className="menu-action"
-                          onClick={() => setActionState({ type: 'release', payout: item })}
-                        >
-                          Release payout
-                        </button>
-                        <button
-                          type="button"
-                          className="menu-action-success"
-                          onClick={() => setActionState({ type: 'approve', payout: item })}
-                        >
-                          Approve payout
-                        </button>
-                      </>
-                    ) : isTerminal ? null : (
-                      <>
-                        <button
-                          type="button"
-                          className="menu-action-success"
-                          onClick={() => setActionState({ type: 'approve', payout: item })}
-                        >
-                          Approve payout
-                        </button>
-                        {canMarkPaid ? (
-                          <button
-                            type="button"
-                            className="menu-action-success"
-                            onClick={() => setActionState({ type: 'mark-paid', payout: item })}
-                          >
-                            Mark as paid
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="menu-action-danger"
-                          onClick={() => setActionState({ type: 'hold', payout: item })}
-                        >
-                          Put on hold
-                        </button>
-                      </>
-                    )}
-                  </OverflowMenu>
+                <div className="max-w-[16rem]">
+                  <StatusBadge status={item.status} />
+                  {reason ? <p className="mt-1 line-clamp-2 text-xs text-secondary">{reason}</p> : null}
                 </div>
               );
             },
+          },
+          {
+            key: 'created',
+            header: 'Created',
+            priority: 'tertiary',
+            render: (item) => <span className="whitespace-nowrap">{formatShortDate(item.createdAt)}</span>,
+          },
+          {
+            key: 'actions',
+            header: 'Actions',
+            priority: 'action',
+            render: renderActions,
           },
         ]}
       />
 
       <ConfirmModal
-        open={actionState !== null}
-        title={actionLabel}
-        description={
-          actionState?.type === 'approve'
-            ? 'Approve this payout and initiate the settlement flow.'
-            : actionState?.type === 'hold'
-              ? 'Place this payout on hold with a reason.'
-              : actionState?.type === 'release'
-                ? 'Release this payout back into the approval queue.'
-                : actionState?.type === 'mark-paid'
-                  ? 'Record this payout as manually paid, with the bank transfer reference if available.'
-                  : 'Approve all selected payouts using the bulk approve route.'
-        }
-        confirmLabel={actionLabel}
-        onConfirm={submit}
-        onCancel={resetModal}
-        loading={isPending}
-        tone={actionState?.type === 'hold' ? 'reject' : 'approve'}
+        open={action !== null}
+        title={modal?.title ?? ''}
+        description={modal && 'description' in modal ? modal.description : undefined}
+        confirmLabel={modal?.confirmLabel ?? 'Confirm'}
+        tone={modal?.tone ?? 'default'}
+        loading={busy}
+        onConfirm={() => void submit()}
+        onCancel={closeAction}
       >
-        {actionState?.type === 'mark-paid' ? (
-          <div className="space-y-3">
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
-                UTR number <span className="normal-case text-secondary">(optional)</span>
-              </span>
+        {action?.type === 'mark-paid' ? (
+          <>
+            <div>
+              <label htmlFor="payout-utr" className="field-label">
+                UTR number
+              </label>
               <input
+                id="payout-utr"
                 type="text"
+                required
+                pattern="[A-Za-z0-9]{6,30}"
+                title="6 to 30 letters or numbers"
+                maxLength={30}
+                autoComplete="off"
                 value={utrNumber}
                 onChange={(event) => setUtrNumber(event.target.value)}
-                placeholder="UTR123456789"
                 className="input-base w-full"
               />
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
-                Payout mode
-              </span>
-              <select value={mode} onChange={(event) => setMode(event.target.value)} className="select-base w-full">
-                <option value="UPI">UPI</option>
-                <option value="NEFT">NEFT</option>
-                <option value="IMPS">IMPS</option>
-                <option value="RTGS">RTGS</option>
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
-                Note <span className="normal-case text-secondary">(optional)</span>
-              </span>
-              <textarea
-                rows={3}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="Manual bank transfer done"
-                className="textarea-base w-full"
-              />
-            </label>
-          </div>
-        ) : actionState?.type === 'approve' || actionState?.type === 'bulk-approve' ? (
-          <div className="space-y-3">
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
-                Mode
-              </span>
-              <select value={mode} onChange={(event) => setMode(event.target.value)} className="select-base w-full">
-                <option value="UPI">UPI</option>
-                <option value="NEFT">NEFT</option>
-                <option value="IMPS">IMPS</option>
-                <option value="RTGS">RTGS</option>
-              </select>
-            </label>
-            {actionState.type === 'approve' ? (
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
-                  Note
-                </span>
-                <textarea
-                  rows={4}
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                  placeholder="Approved for settlement"
-                  className="textarea-base w-full"
-                />
-              </label>
-            ) : null}
-          </div>
-        ) : (
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium uppercase tracking-[0.08em] text-muted">
-              {actionState?.type === 'hold' ? 'Reason' : 'Note'}
-            </span>
-            <textarea
-              rows={4}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              placeholder={actionState?.type === 'hold' ? 'Under investigation' : 'Investigation cleared'}
-              className="textarea-base w-full"
-            />
-          </label>
-        )}
-        {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
+            </div>
+            {modeField}
+            {noteField('Note')}
+          </>
+        ) : action?.type === 'approve' ? (
+          <>
+            {modeField}
+            {noteField('Note')}
+          </>
+        ) : action?.type === 'bulk-approve' ? (
+          modeField
+        ) : action?.type === 'hold' ? (
+          noteField('Reason', true)
+        ) : action?.type === 'release' ? (
+          noteField('Note')
+        ) : null}
+        {error ? (
+          <p role="alert" className="alert-error">
+            {error}
+          </p>
+        ) : null}
       </ConfirmModal>
     </>
   );

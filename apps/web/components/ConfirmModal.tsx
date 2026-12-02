@@ -1,22 +1,25 @@
 'use client';
 
-import type { ReactNode } from 'react';
-
-import { CheckCircleIcon, XCircleIcon } from './Icons';
+import type { FormEvent, ReactNode } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 type ConfirmModalProps = {
   open: boolean;
   title: string;
-  description: string;
+  /** One short sentence, only when the title is not enough. */
+  description?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Form fields. Native validation (required, min, pattern) runs before onConfirm. */
   children?: ReactNode;
   loading?: boolean;
   tone?: 'approve' | 'reject' | 'default';
 };
 
+// ponytail: native <dialog> + showModal() gives the focus trap, inert background,
+// Esc handling and focus return without custom code.
 export const ConfirmModal = ({
   open,
   title,
@@ -29,45 +32,56 @@ export const ConfirmModal = ({
   loading = false,
   tone = 'default',
 }: ConfirmModalProps) => {
-  if (!open) {
-    return null;
-  }
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
 
-  const toneClasses =
-    tone === 'approve'
-      ? 'bg-emerald-100 text-emerald-700'
-      : tone === 'reject'
-        ? 'bg-red-100 text-red-700'
-        : 'bg-blue-100 text-blue-700';
-  const confirmClass =
-    tone === 'approve' ? 'btn-success' : tone === 'reject' ? 'btn-danger' : 'btn-primary';
-  const Icon = tone === 'reject' ? XCircleIcon : CheckCircleIcon;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!loading) onConfirm();
+  };
+
+  const confirmClass = tone === 'approve' ? 'btn-success' : tone === 'reject' ? 'btn-danger' : 'btn-primary';
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 px-4 py-8 backdrop-blur-sm">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="confirm-modal-title"
-        className="w-full max-w-md rounded-card border border-border bg-[rgba(248,250,252,0.98)] p-6 shadow-[0_30px_60px_rgba(2,6,23,0.3)]"
-      >
-        <div className={`mb-4 flex h-12 w-12 items-center justify-center rounded-full ${toneClasses}`}>
-          <Icon className="h-6 w-6" />
-        </div>
-        <h2 id="confirm-modal-title" className="text-lg font-semibold tracking-[-0.02em] text-primary">
-          {title}
-        </h2>
-        <p className="mt-2 text-sm leading-6 text-secondary">{description}</p>
-        {children ? <div className="mt-4">{children}</div> : null}
-        <div className="mt-5 flex justify-end gap-3">
-          <button type="button" className="btn-ghost" onClick={onCancel} disabled={loading}>
-            {cancelLabel}
-          </button>
-          <button type="button" className={confirmClass} onClick={onConfirm} disabled={loading}>
-            {loading ? 'Working...' : confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!loading) onCancel();
+      }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-card border border-border bg-card p-0 text-primary shadow-xl backdrop:bg-black/50"
+    >
+      {open ? (
+        <form className="p-5" onSubmit={handleSubmit}>
+          <h2 id={titleId} className="section-title">
+            {title}
+          </h2>
+          {description ? (
+            <p id={descriptionId} className="mt-1 text-sm text-secondary">
+              {description}
+            </p>
+          ) : null}
+          {children ? <div className="mt-4 space-y-3">{children}</div> : null}
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" className="btn-ghost" onClick={onCancel} disabled={loading}>
+              {cancelLabel}
+            </button>
+            <button type="submit" className={confirmClass} disabled={loading} aria-busy={loading}>
+              {loading ? 'Working…' : confirmLabel}
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </dialog>
   );
 };

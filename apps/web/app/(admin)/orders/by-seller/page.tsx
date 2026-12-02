@@ -2,187 +2,205 @@ import Link from 'next/link';
 
 import { DataTable } from '../../../../components/DataTable';
 import { EmptyState } from '../../../../components/EmptyState';
-import { MetricStrip } from '../../../../components/MetricStrip';
+import { FilterToolbar } from '../../../../components/FilterToolbar';
 import { PageHeader } from '../../../../components/PageHeader';
+import { QueryPagination } from '../../../../components/QueryPagination';
+import { SellerName } from '../../../../components/SellerName';
 import { StatusBadge } from '../../../../components/StatusBadge';
 import { SellerClearedAction } from '../../../../features/orders/SellerClearedAction';
-import { fetchOrdersGroupedBySeller, fetchOrdersV1 } from '../../../../lib/admin-data';
+import {
+  type SearchParams,
+  buildHref,
+  compactParams,
+  readEnum,
+  readSearch,
+} from '../../../../features/orders/filters';
+import { fetchSellerOrderGroupPage } from '../../../../lib/admin-data';
 import { formatCurrency } from '../../../../lib/admin-api';
-import { formatRelativeTime } from '../../../../lib/format';
+import { EMPTY_VALUE, clampLimit, clampPage, formatShortDate } from '../../../../lib/format';
 
-const SellerOrdersPage = async () => {
-  const [groups, allOrders] = await Promise.all([
-    fetchOrdersGroupedBySeller().catch(() => []),
-    fetchOrdersV1({ limit: 1 }).catch(() => ({
-      items: [],
-      pagination: { page: 1, limit: 1, total: 0, totalPages: 1 },
-      stats: {},
-    })),
-  ]);
+type SellerOrdersPageProps = {
+  searchParams: Promise<SearchParams>;
+};
 
-  const clearedCount = groups.filter((g) => g.isCleared).length;
-  const unclearedCount = groups.length - clearedCount;
-  const totalOrdersInGroups = groups.reduce((sum, g) => sum + g.orderCount, 0);
-  const totalOrdersFromApi = allOrders.pagination.total;
+const CLEARED_FILTERS = ['cleared', 'uncleared'] as const;
+
+const SellerOrdersPage = async ({ searchParams }: SellerOrdersPageProps) => {
+  const params = (await searchParams) ?? {};
+  const page = clampPage(typeof params.page === 'string' ? params.page : undefined);
+  // Upstream caps this route at 50 sellers per page.
+  const limit = clampLimit(typeof params.limit === 'string' ? params.limit : undefined, 50);
+  const search = readSearch(params);
+  const clearedFilter = readEnum(params, 'clearedFilter', CLEARED_FILTERS);
+
+  const queryParams = compactParams({ search, clearedFilter, limit: limit === 20 ? '' : String(limit) });
+  const result = await fetchSellerOrderGroupPage({
+    page,
+    limit,
+    ...(search ? { search } : {}),
+    ...(clearedFilter ? { clearedFilter } : {}),
+  }).catch(() => null);
+
+  const clearedHref = (value: string) => buildHref('/orders/by-seller', { ...queryParams, clearedFilter: value });
 
   return (
-    <section className="space-y-5">
-      <PageHeader
-        eyebrow="Orders"
-        title="Seller Orders"
-        description="Orders grouped by seller. Mark sellers cleared once payment is settled."
-        tone="fulfillment"
-        actions={
+    <>
+      <PageHeader title="By seller" />
+
+      <FilterToolbar
+        action="/orders/by-seller"
+        resetHref="/orders/by-seller"
+        hiddenFields={
           <>
-            <Link href="/orders" className="btn-ghost px-4">
-              All orders
-            </Link>
-            <Link href="/orders/insights?timeRange=month" className="btn-primary px-4">
-              Order insights
-            </Link>
+            {limit !== 20 ? <input type="hidden" name="limit" value={limit} /> : null}
+            {clearedFilter ? <input type="hidden" name="clearedFilter" value={clearedFilter} /> : null}
           </>
         }
-        insight={
-          <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-brand)]">Uncleared sellers</div>
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
-                  {unclearedCount}
-                </div>
-                <div className="mt-2 text-sm text-secondary">
-                  sellers have uncleared orders
-                </div>
-              </div>
-              <span className="command-badge">{clearedCount} cleared</span>
-            </div>
-          </div>
+        search={
+          <>
+            <label htmlFor="seller-search" className="field-label">
+              Search
+            </label>
+            <input
+              id="seller-search"
+              type="search"
+              name="search"
+              maxLength={100}
+              defaultValue={search}
+              placeholder="Seller or business name"
+              className="input-base w-full"
+            />
+          </>
+        }
+        quickFilters={
+          <>
+            {[
+              { value: '', label: 'All' },
+              { value: 'uncleared', label: 'Not cleared' },
+              { value: 'cleared', label: 'Cleared' },
+            ].map((option) => (
+              <Link
+                key={option.value || 'all'}
+                href={clearedHref(option.value)}
+                aria-current={clearedFilter === option.value ? 'page' : undefined}
+                className={clearedFilter === option.value ? 'filter-chip-active' : 'filter-chip'}
+              >
+                {option.label}
+              </Link>
+            ))}
+          </>
         }
       />
 
-      <MetricStrip
-        items={[
-          {
-            label: 'Seller groups',
-            value: groups.length,
-            helper: `${totalOrdersFromApi || totalOrdersInGroups} total orders on record`,
-            tone: 'brand',
-          },
-          {
-            label: 'Cleared',
-            value: clearedCount,
-            helper: 'Payment settled',
-            tone: 'positive',
-          },
-          {
-            label: 'Uncleared',
-            value: unclearedCount,
-            helper: 'Payment not yet settled',
-            tone: 'warning',
-          },
-          {
-            label: 'Orders in groups',
-            value: totalOrdersInGroups,
-            helper: 'Across all seller groups',
-            tone: 'neutral',
-          },
-        ]}
-      />
-
-      <DataTable
-        data={groups}
-        getRowKey={(item) => item.sellerId}
-        title="Seller orders"
-        description="Toggle cleared status once a seller's payment has been settled."
-        tone="fulfillment"
-        resultCount={`${groups.length} seller groups`}
-        density="compact"
-        stickyLastColumn
-        rowTone={(item) => (item.isCleared ? 'success' : 'warning')}
-        secondaryContent={(item) => (
-          <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-3">
-            <span>
-              {[item.phone].filter(Boolean).join(' ') || 'Phone unavailable'}
-            </span>
-            <span>{item.email || 'No email on record'}</span>
-            <span>
-              {item.clearedAt
-                ? `Cleared ${formatRelativeTime(item.clearedAt)}`
-                : 'Not yet cleared'}
-            </span>
-          </div>
-        )}
-        emptyState={
-          <EmptyState
-            title="No seller order groups returned"
-            description="No seller order groups found."
-          />
-        }
-        columns={[
-          {
-            key: 'seller',
-            header: 'Seller',
-            className: 'min-w-[260px]',
-            priority: 'primary',
-            render: (item) => (
-              <div>
-                <div className="font-semibold text-primary">{item.sellerName}</div>
-                <div className="mt-1 text-xs text-secondary">{item.businessName}</div>
-              </div>
-            ),
-          },
-          {
-            key: 'orders',
-            header: 'Orders',
-            className: 'min-w-[110px]',
-            priority: 'secondary',
-            render: (item) => (
-              <span className="text-sm text-primary">{item.orderCount}</span>
-            ),
-          },
-          {
-            key: 'amount',
-            header: 'Total amount',
-            className: 'min-w-[150px]',
-            priority: 'secondary',
-            render: (item) => (
-              <span className="text-sm text-primary">{formatCurrency(item.totalAmount)}</span>
-            ),
-          },
-          {
-            key: 'cleared',
-            header: 'Cleared',
-            className: 'min-w-[120px]',
-            priority: 'secondary',
-            render: (item) => (
-              <StatusBadge status={item.isCleared ? 'cleared' : 'uncleared'} />
-            ),
-          },
-          {
-            key: 'actions',
-            header: 'Actions',
-            className: 'min-w-[220px]',
-            priority: 'action',
-            render: (item) => (
-              <div className="flex items-center justify-end gap-2">
-                <SellerClearedAction
-                  sellerId={item.sellerId}
-                  sellerName={item.sellerName}
-                  isCleared={item.isCleared}
-                  layout="compact"
-                />
-                <Link
-                  href={`/orders?sellerId=${item.sellerId}`}
-                  className="btn-ghost px-3 text-xs"
-                >
-                  View orders
+      {result === null ? (
+        <div className="card-shell card-padding flex flex-wrap items-center justify-between gap-3">
+          <p role="alert" className="text-sm text-primary">
+            Couldn&apos;t load sellers.
+          </p>
+          <Link href={buildHref('/orders/by-seller', { ...queryParams, page: String(page) })} className="btn-ghost">
+            Retry
+          </Link>
+        </div>
+      ) : (
+        <DataTable
+          data={result.items}
+          getRowKey={(group) => group.sellerId}
+          resultCount={`${result.pagination.total} ${result.pagination.total === 1 ? 'seller' : 'sellers'}`}
+          emptyState={
+            search || clearedFilter ? (
+              <EmptyState
+                title="No sellers match these filters"
+                action={
+                  <Link href="/orders/by-seller" className="btn-ghost">
+                    Clear filters
+                  </Link>
+                }
+              />
+            ) : (
+              <EmptyState title="No seller orders" />
+            )
+          }
+          footer={
+            <QueryPagination
+              page={result.pagination.page}
+              totalPages={result.pagination.totalPages}
+              totalItems={result.pagination.total}
+              pageSize={result.pagination.limit}
+              params={queryParams}
+            />
+          }
+          columns={[
+            {
+              key: 'seller',
+              header: 'Seller',
+              render: (group) => (
+                <div className="min-w-0">
+                  <SellerName id={group.sellerId} businessName={group.businessName} username={group.sellerName} />
+                </div>
+              ),
+            },
+            {
+              key: 'orders',
+              header: 'Orders',
+              priority: 'secondary',
+              className: 'whitespace-nowrap tabular-nums',
+              render: (group) => (
+                <Link href={`/orders?sellerId=${group.sellerId}`} className="link">
+                  {group.orderCount}
                 </Link>
-              </div>
-            ),
-          },
-        ]}
-      />
-    </section>
+              ),
+            },
+            {
+              key: 'delivered',
+              header: 'Delivered',
+              priority: 'tertiary',
+              className: 'tabular-nums',
+              render: (group) => group.deliveredOrders,
+            },
+            {
+              key: 'revenue',
+              header: 'Paid revenue',
+              priority: 'tertiary',
+              className: 'whitespace-nowrap text-right tabular-nums',
+              headerClassName: 'text-right',
+              render: (group) => formatCurrency(group.totalAmount),
+            },
+            {
+              key: 'payable',
+              header: 'Net payable',
+              className: 'whitespace-nowrap text-right tabular-nums',
+              headerClassName: 'text-right',
+              render: (group) => formatCurrency(group.amountPayable),
+            },
+            {
+              key: 'cleared',
+              header: 'Cleared',
+              priority: 'secondary',
+              render: (group) => (
+                <div className="flex flex-col items-start gap-1">
+                  <StatusBadge status={group.isCleared ? 'cleared' : 'uncleared'} />
+                  {group.isCleared && group.clearedAt ? (
+                    <span className="text-xs text-secondary">{formatShortDate(group.clearedAt)}</span>
+                  ) : null}
+                </div>
+              ),
+            },
+            {
+              key: 'actions',
+              header: 'Action',
+              priority: 'action',
+              render: (group) =>
+                // Upstream refuses to clear a seller with no delivered orders.
+                group.isCleared || group.deliveredOrders > 0 ? (
+                  <SellerClearedAction sellerId={group.sellerId} sellerName={group.businessName || group.sellerName || 'seller'} isCleared={group.isCleared} />
+                ) : (
+                  <span className="text-sm text-secondary">{EMPTY_VALUE}</span>
+                ),
+            },
+          ]}
+        />
+      )}
+    </>
   );
 };
 

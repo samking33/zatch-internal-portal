@@ -11,15 +11,9 @@ type SellerClearedActionProps = {
   sellerId: string;
   sellerName: string;
   isCleared: boolean;
-  layout?: 'inline' | 'compact';
 };
 
-export const SellerClearedAction = ({
-  sellerId,
-  sellerName,
-  isCleared,
-  layout = 'inline',
-}: SellerClearedActionProps) => {
+export const SellerClearedAction = ({ sellerId, sellerName, isCleared }: SellerClearedActionProps) => {
   const router = useRouter();
   const { notify } = useSession();
   const [open, setOpen] = useState(false);
@@ -28,17 +22,7 @@ export const SellerClearedAction = ({
 
   const nextCleared = !isCleared;
 
-  const open_ = () => {
-    setError(null);
-    setOpen(true);
-  };
-
-  const close = () => {
-    setOpen(false);
-    setError(null);
-  };
-
-  const handleConfirm = () => {
+  const submit = () => {
     setError(null);
 
     startTransition(async () => {
@@ -48,60 +32,43 @@ export const SellerClearedAction = ({
           body: JSON.stringify({ isCleared: nextCleared }),
         });
 
-        notify({
-          type: 'success',
-          title: nextCleared ? 'Orders marked as cleared' : 'Cleared status removed',
-          description: `${sellerName} orders updated successfully.`,
-        });
-        close();
+        notify({ type: 'success', title: nextCleared ? 'Seller marked cleared' : 'Seller marked not cleared' });
+        setOpen(false);
         router.refresh();
       } catch (requestError) {
-        const message =
-          requestError instanceof Error ? requestError.message : 'Update failed';
-        setError(message);
-        notify({
-          type: 'error',
-          title: 'Update failed',
-          description: message,
-        });
+        setError(requestError instanceof Error ? requestError.message : "Couldn't update seller.");
       }
     });
   };
 
-  const buttonClass =
-    layout === 'compact'
-      ? nextCleared
-        ? 'btn-success text-xs'
-        : 'btn-ghost text-xs'
-      : nextCleared
-        ? 'btn-success'
-        : 'btn-ghost';
-
   return (
     <>
-      <button type="button" className={buttonClass} onClick={open_}>
-        {isCleared ? 'Unmark cleared' : 'Mark cleared'}
+      <button
+        type="button"
+        className="btn-ghost"
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+      >
+        {nextCleared ? 'Mark cleared' : 'Mark not cleared'}
       </button>
 
       <ConfirmModal
         open={open}
-        title={
-          nextCleared
-            ? `Mark ${sellerName} orders as cleared?`
-            : `Remove cleared status for ${sellerName}?`
-        }
-        description={
-          nextCleared
-            ? 'This will mark all orders for this seller as financially cleared. The status can be reversed at any time.'
-            : "This will remove the cleared flag from this seller's orders and return them to uncleared state."
-        }
-        confirmLabel={nextCleared ? 'Mark as cleared' : 'Remove cleared'}
-        onConfirm={handleConfirm}
-        onCancel={close}
+        title={nextCleared ? `Mark ${sellerName} cleared?` : `Mark ${sellerName} not cleared?`}
+        {...(nextCleared ? { description: 'Covers all delivered orders of this seller.' } : {})}
+        confirmLabel={nextCleared ? 'Mark cleared' : 'Mark not cleared'}
+        tone={nextCleared ? 'approve' : 'default'}
         loading={isPending}
-        tone={nextCleared ? 'approve' : 'reject'}
+        onConfirm={submit}
+        onCancel={() => setOpen(false)}
       >
-        {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="alert-error">
+            {error}
+          </p>
+        ) : null}
       </ConfirmModal>
     </>
   );

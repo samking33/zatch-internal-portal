@@ -3,164 +3,178 @@ import Link from 'next/link';
 import { FilterToolbar } from '../../../components/FilterToolbar';
 import { MetricStrip } from '../../../components/MetricStrip';
 import { PageHeader } from '../../../components/PageHeader';
+import { Tabs } from '../../../components/Tabs';
 import { SettlementsManager } from '../../../features/settlements/SettlementsManager';
-import {
-  fetchCommissionOverview,
-  fetchPayoutPage,
-  fetchPayoutSummary,
-  fetchSellerSettlement,
-} from '../../../lib/admin-data';
-import { clampLimit, clampPage } from '../../../lib/format';
+import { PAYOUT_STATUSES, formatCurrency } from '../../../lib/admin-api';
+import { fetchPayoutPage } from '../../../lib/admin-data';
+import { clampLimit, clampPage, escapeRegex, isValidObjectId } from '../../../lib/format';
 
 type SettlementsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
+type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
+
+const isPayoutStatus = (value: string): value is PayoutStatus =>
+  (PAYOUT_STATUSES as readonly string[]).includes(value);
+
+const EMPTY_LABELS: Record<PayoutStatus | 'all', string> = {
+  pending: 'No pending payouts',
+  hold: 'No payouts on hold',
+  approved: 'No approved payouts',
+  processing: 'No payouts processing',
+  paid: 'No paid payouts',
+  failed: 'No failed payouts',
+  all: 'No payouts',
+};
+
 const SettlementsPage = async ({ searchParams }: SettlementsPageProps) => {
-  const resolvedSearchParams = (await searchParams) ?? {};
-  const page = clampPage(typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1');
-  const limit = clampLimit(typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20');
-  const status = typeof resolvedSearchParams.status === 'string' ? resolvedSearchParams.status : '';
-  const sellerId =
-    typeof resolvedSearchParams.sellerId === 'string' ? resolvedSearchParams.sellerId : '';
+  const params = (await searchParams) ?? {};
+  const read = (key: string) => {
+    const value = params[key];
+    return typeof value === 'string' ? value.trim() : '';
+  };
 
-  const [payoutSummary, commissionOverview, payoutResult, sellerSettlement] = await Promise.all([
-    fetchPayoutSummary(),
-    fetchCommissionOverview(),
-    fetchPayoutPage({
-      page,
-      limit,
-      ...(status ? { status } : {}),
-      ...(sellerId ? { sellerId } : {}),
-    }),
-    sellerId ? fetchSellerSettlement(sellerId) : Promise.resolve(null),
-  ]);
+  const page = clampPage(read('page'));
+  const limit = clampLimit(read('limit') || undefined);
+  const search = read('search').slice(0, 100);
+  const sellerId = isValidObjectId(read('sellerId')) ? read('sellerId') : '';
+  const rawStatus = read('status');
+  // Pending is the work to do; a seller link shows everything for that seller.
+  const status: PayoutStatus | 'all' = isPayoutStatus(rawStatus)
+    ? rawStatus
+    : rawStatus === 'all' || sellerId
+      ? 'all'
+      : 'pending';
 
-  const queryParams: Record<string, string> = {};
-  if (status) queryParams.status = status;
-  if (sellerId) queryParams.sellerId = sellerId;
-  if (limit) queryParams.limit = String(limit);
+  const buildHref = (next: Record<string, string>) => {
+    const query = new URLSearchParams(next);
+    return `/settlements?${query.toString()}`;
+  };
+  const filterParams: Record<string, string> = {
+    ...(search ? { search } : {}),
+    ...(sellerId ? { sellerId } : {}),
+    ...(limit !== 20 ? { limit: String(limit) } : {}),
+  };
+  const queryParams = { status, ...filterParams };
+
+  const payoutResult = await fetchPayoutPage({
+    page,
+    limit,
+    ...(status === 'all' ? {} : { status }),
+    ...(sellerId ? { sellerId } : {}),
+    ...(search ? { search: escapeRegex(search) } : {}),
+  }).catch(() => null);
+
+  const header = <PageHeader title="Settlements" />;
+
+  if (!payoutResult) {
+    return (
+      <>
+        {header}
+        <div className="card-shell card-padding flex flex-wrap items-center justify-between gap-3">
+          <p role="alert" className="text-sm text-primary">
+            Couldn&apos;t load payouts.
+          </p>
+          <Link href={buildHref(queryParams)} className="btn-ghost">
+            Retry
+          </Link>
+        </div>
+      </>
+    );
+  }
+
+  const { counts, pendingAmount, paidAmount, commission } = payoutResult.listStats;
+  const totalCount = PAYOUT_STATUSES.reduce((sum, key) => sum + counts[key], 0);
+  const withCount = (label: string, count: number) => `${label} (${count})`;
+  const payouts = (count: number) => `${count} ${count === 1 ? 'payout' : 'payouts'}`;
+
+  const tabs = [
+    { key: 'pending', label: withCount('Pending', counts.pending) },
+    { key: 'hold', label: withCount('On hold', counts.hold) },
+    // Approve moves a payout straight to processing, so approved is rarely non-empty.
+    ...(counts.approved > 0 || status === 'approved'
+      ? [{ key: 'approved', label: withCount('Approved', counts.approved) }]
+      : []),
+    { key: 'processing', label: withCount('Processing', counts.processing) },
+    { key: 'paid', label: withCount('Paid', counts.paid) },
+    { key: 'failed', label: withCount('Failed', counts.failed) },
+    { key: 'all', label: withCount('All', totalCount) },
+  ];
+
+  const sellerName = sellerId ? payoutResult.items[0]?.sellerBusinessName || payoutResult.items[0]?.sellerName || 'Selected seller' : '';
+  const filtered = Boolean(search || sellerId);
 
   return (
-    <section className="space-y-5">
-      <PageHeader
-        eyebrow="Settlements"
-        title="Settlements"
-        description="Approve, hold, and pay out seller settlements."
-        tone="finance"
-        actions={
-          <>
-            <Link href="/settlements/overview" className="btn-ghost px-4">
-              View settlement overview
-            </Link>
-            <Link href="/settlements?status=pending" className="btn-primary px-4">
-              Open pending payouts
-            </Link>
-          </>
-        }
-        insight={
-          <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-positive)]">Pending payouts</div>
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
-                  {payoutSummary.pending.count}
-                </div>
-                <div className="mt-2 text-sm text-secondary">
-                  payouts need approval
-                </div>
-              </div>
-              <span className="command-badge">{payoutSummary.paid.count} paid</span>
-            </div>
-          </div>
-        }
-      />
+    <>
+      {header}
 
       <MetricStrip
         items={[
+          // The backend's pending amount covers pending and approved payouts.
           {
-            label: 'Pending payouts',
-            value: payoutSummary.pending.count,
-            helper: payoutSummary.pending.formatted,
-            tone: 'warning',
+            label: 'To pay',
+            value: formatCurrency(pendingAmount),
+            helper: payouts(counts.pending + counts.approved),
           },
-          {
-            label: 'Paid payouts',
-            value: payoutSummary.paid.count,
-            helper: payoutSummary.paid.formatted,
-            tone: 'positive',
-          },
-          {
-            label: 'Commission earned',
-            value: payoutSummary.totalCommissionFormatted,
-            helper: `Rate ${commissionOverview.commissionPercent}`,
-            tone: 'brand',
-          },
-          {
-            label: 'Seller share',
-            value: commissionOverview.sellerReceives,
-            helper:
-              sellerSettlement
-                ? `${sellerSettlement.payouts.pagination.total} payout records for the selected seller`
-                : 'Seller share after commission',
-            tone: 'neutral',
-          },
+          { label: 'Paid', value: formatCurrency(paidAmount), helper: payouts(counts.paid) },
+          // Summed over payouts of every status by the backend, so not only earned commission.
+          { label: 'Commission', value: formatCurrency(commission) },
         ]}
+      />
+
+      <Tabs
+        tabs={tabs}
+        activeTab={status}
+        buildHref={(key) => buildHref({ status: key, ...filterParams })}
       />
 
       <FilterToolbar
         action="/settlements"
-        tone="finance"
-        resetHref="/settlements"
-        submitLabel="Apply"
-        hiddenFields={<input type="hidden" name="limit" value={limit} />}
-        resultCount={`${payoutResult.pagination.total} matching payouts`}
-        search={
-          <input
-            type="text"
-            name="sellerId"
-            defaultValue={sellerId}
-            placeholder="Filter by seller ID"
-            className="input-base w-full"
-          />
+        resetHref={buildHref({ status })}
+        hiddenFields={
+          <>
+            <input type="hidden" name="status" value={status} />
+            {sellerId ? <input type="hidden" name="sellerId" value={sellerId} /> : null}
+            {limit !== 20 ? <input type="hidden" name="limit" value={limit} /> : null}
+          </>
         }
-        primaryFilters={
-          <select name="status" defaultValue={status} className="select-base min-w-[190px]">
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="processing">Processing</option>
-            <option value="paid">Paid</option>
-            <option value="failed">Failed</option>
-            <option value="hold">Hold</option>
-          </select>
+        search={
+          <>
+            <label htmlFor="payout-search" className="field-label">
+              Order number
+            </label>
+            <input
+              id="payout-search"
+              type="search"
+              name="search"
+              defaultValue={search}
+              maxLength={100}
+              className="input-base w-full"
+            />
+          </>
         }
         quickFilters={
-          <>
-            <Link href="/settlements?status=pending" className={status === 'pending' ? 'filter-chip-active' : 'filter-chip'}>
-              Pending
+          sellerId ? (
+            <Link
+              href={buildHref({ status, ...(search ? { search } : {}) })}
+              className="filter-chip-active"
+              aria-label={`Remove seller filter ${sellerName}`}
+            >
+              Seller: {sellerName} <span aria-hidden="true">×</span>
             </Link>
-            <Link href="/settlements?status=hold" className={status === 'hold' ? 'filter-chip-active' : 'filter-chip'}>
-              On hold
-            </Link>
-            <Link href="/settlements?status=paid" className={status === 'paid' ? 'filter-chip-active' : 'filter-chip'}>
-              Paid
-            </Link>
-            <Link href="/settlements" className={!status && !sellerId ? 'filter-chip-active' : 'filter-chip'}>
-              All payouts
-            </Link>
-          </>
-        }
-        activeFilters={
-          <>
-            {status ? <span className="filter-chip-active">Status: {status}</span> : null}
-            {sellerId ? <span className="filter-chip">Seller ID: {sellerId}</span> : null}
-          </>
+          ) : null
         }
       />
 
-      <SettlementsManager result={payoutResult} queryParams={queryParams} />
-    </section>
+      <SettlementsManager
+        key={`${status}|${page}|${search}|${sellerId}|${limit}`}
+        result={payoutResult}
+        queryParams={queryParams}
+        emptyLabel={filtered ? 'No payouts match these filters' : EMPTY_LABELS[status]}
+        clearFiltersHref={filtered ? buildHref({ status }) : undefined}
+      />
+    </>
   );
 };
 

@@ -3,100 +3,119 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { shippingApiClient } from '../../lib/api-client';
+import { ConfirmModal } from '../../components/ConfirmModal';
+import { formatCurrency, pickFirstValue } from '../../lib/admin-api';
+import { apiClient } from '../../lib/api-client';
 import { useSession } from '../../lib/hooks/useSession';
+import { parseRupees } from './filters';
 
 type UpdateShippingActionProps = {
   orderId: string;
+  orderNumber: string;
   currentShippingPrice: number;
 };
 
-export const UpdateShippingAction = ({ orderId, currentShippingPrice }: UpdateShippingActionProps) => {
+export const UpdateShippingAction = ({ orderId, orderNumber, currentShippingPrice }: UpdateShippingActionProps) => {
   const router = useRouter();
   const { notify } = useSession();
   const [isPending, startTransition] = useTransition();
-  const [price, setPrice] = useState(String(currentShippingPrice));
+  const [open, setOpen] = useState(false);
+  const [price, setPrice] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const openModal = () => {
+    setPrice(String(currentShippingPrice));
+    setReason('');
     setError(null);
+    setOpen(true);
+  };
 
-    const parsed = Number(price);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      setError('Enter a valid shipping price (0 or greater).');
+  const submit = () => {
+    const shippingPrice = parseRupees(price);
+    if (shippingPrice === null) {
+      setError('Shipping price must be 0 or more.');
       return;
     }
+    if (!reason.trim()) {
+      setError('Reason is required.');
+      return;
+    }
+    setError(null);
 
     startTransition(async () => {
       try {
-        await shippingApiClient(`/api/v1/shipping/orders/${orderId}`, {
+        const response = await apiClient(`/api/v1/admin/shipping/orders/${orderId}`, {
           method: 'PUT',
-          body: JSON.stringify({
-            shippingPrice: parsed,
-            ...(reason.trim() ? { reason: reason.trim() } : {}),
-          }),
+          body: JSON.stringify({ shippingPrice, reason: reason.trim() }),
         });
+        const newTotal = pickFirstValue(response.data, ['updatedPricing.total']);
 
         notify({
           type: 'success',
           title: 'Shipping updated',
-          description: `Shipping price updated to ₹${parsed}.`,
+          ...(typeof newTotal === 'number' ? { description: `New total ${formatCurrency(newTotal)}` } : {}),
         });
-
-        setReason('');
+        setOpen(false);
         router.refresh();
       } catch (requestError) {
-        const message = requestError instanceof Error ? requestError.message : 'Update failed';
-        setError(message);
-        notify({ type: 'error', title: 'Update failed', description: message });
+        setError(requestError instanceof Error ? requestError.message : "Couldn't update shipping.");
       }
     });
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-      <div>
-        <label htmlFor="shippingPrice" className="label-meta">
-          Shipping price (₹)
-        </label>
-        <input
-          id="shippingPrice"
-          type="number"
-          min="0"
-          step="0.01"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          className="mt-2 w-full rounded-lg border border-border bg-[color:var(--surface-secondary)] px-3 py-2 text-sm text-primary outline-none focus:border-[color:var(--accent)] focus:ring-1 focus:ring-[color:var(--accent)]"
-          placeholder="0.00"
-          disabled={isPending}
-        />
-      </div>
+    <>
+      <button type="button" className="btn-ghost" onClick={openModal}>
+        Edit shipping
+      </button>
 
-      <div>
-        <label htmlFor="shippingReason" className="label-meta">
-          Reason <span className="text-secondary">(optional)</span>
-        </label>
-        <input
-          id="shippingReason"
-          type="text"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          className="mt-2 w-full rounded-lg border border-border bg-[color:var(--surface-secondary)] px-3 py-2 text-sm text-primary outline-none focus:border-[color:var(--accent)] focus:ring-1 focus:ring-[color:var(--accent)]"
-          placeholder="e.g. Customer requested expedited shipping"
-          disabled={isPending}
-          maxLength={200}
-        />
-      </div>
-
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
-      <div className="flex items-center gap-3 pt-1">
-        <button type="submit" className="btn-primary px-5" disabled={isPending}>
-          {isPending ? 'Saving…' : 'Update shipping'}
-        </button>
-      </div>
-    </form>
+      <ConfirmModal
+        open={open}
+        title={`Edit shipping for ${orderNumber}`}
+        confirmLabel="Save"
+        loading={isPending}
+        onCancel={() => setOpen(false)}
+        onConfirm={submit}
+      >
+        <div>
+          <label htmlFor="shipping-price" className="field-label">
+            Shipping price (₹)
+          </label>
+          <input
+            id="shipping-price"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            required
+            value={price}
+            onChange={(event) => setPrice(event.target.value)}
+            className="input-base w-full"
+            disabled={isPending}
+          />
+        </div>
+        <div>
+          <label htmlFor="shipping-reason" className="field-label">
+            Reason
+          </label>
+          <textarea
+            id="shipping-reason"
+            required
+            maxLength={200}
+            rows={3}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="textarea-base w-full"
+            disabled={isPending}
+          />
+        </div>
+        {error ? (
+          <p role="alert" className="alert-error">
+            {error}
+          </p>
+        ) : null}
+      </ConfirmModal>
+    </>
   );
 };

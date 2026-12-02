@@ -1,196 +1,190 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { MetricStrip } from '../../../../components/MetricStrip';
 import { PageHeader } from '../../../../components/PageHeader';
 import { StatusBadge } from '../../../../components/StatusBadge';
+import { getCategoryLabel } from '../../../../features/categories/utils';
 import { ProductStatusActions } from '../../../../features/products/ProductStatusActions';
-import { fetchProductDetail } from '../../../../lib/admin-data';
-import { formatCurrency } from '../../../../lib/admin-api';
-import { formatFullDateTime, isValidObjectId } from '../../../../lib/format';
+import { TopPickToggle } from '../../../../features/products/TopPickActions';
+import { fetchCategories, fetchProductDetail } from '../../../../lib/admin-data';
+import { formatCurrency, type AdminCategory, type AdminProduct } from '../../../../lib/admin-api';
+import { EMPTY_VALUE, formatFullDateTime, formatShortDate, isValidObjectId } from '../../../../lib/format';
+import { UpstreamError } from '../../../../lib/server-fetch';
+
+const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div>
+    <dt className="label-meta">{label}</dt>
+    <dd className="mt-0.5 text-sm text-primary">{children}</dd>
+  </div>
+);
 
 const ProductDetailPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params;
   if (!isValidObjectId(id)) notFound();
-  const product = await fetchProductDetail(id);
+
+  const [productResult, categoriesResult] = await Promise.allSettled([fetchProductDetail(id), fetchCategories()]);
+
+  if (productResult.status === 'rejected') {
+    if (productResult.reason instanceof UpstreamError && productResult.reason.status === 404) notFound();
+    return (
+      <>
+        <PageHeader title="Product" backHref="/products" />
+        <p role="alert" className="card-shell card-padding text-sm text-secondary">
+          Couldn&apos;t load this product.{' '}
+          <a href={`/products/${id}`} className="link">
+            Retry
+          </a>
+        </p>
+      </>
+    );
+  }
+
+  const product: AdminProduct = productResult.value;
+  const categories: AdminCategory[] = categoriesResult.status === 'fulfilled' ? categoriesResult.value : [];
+  const hasDiscount = product.discountedPrice !== null && product.discountedPrice < product.price;
+  const topPickExpired =
+    product.isTopPick && Boolean(product.topPickExpiresAt) && new Date(product.topPickExpiresAt) < new Date();
+  const images = product.images.filter((image) => image.url);
 
   return (
-    <section className="space-y-5">
+    <>
       <PageHeader
-        eyebrow="Product"
         title={product.name}
-        description="Product details, images, and status controls."
+        backHref="/products"
         badge={<StatusBadge status={product.status} />}
-        tone="catalog"
-        actions={
-          <Link href="/products" className="btn-ghost px-4">
-            Back to products
-          </Link>
-        }
-        insight={
-          <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta tone-operations">Stock</div>
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
-                  {product.totalStock}
-                </div>
-                <div className="mt-2 text-sm text-secondary">
-                  units are currently tracked for this listing
-                </div>
-              </div>
-              <span className="command-badge">{formatCurrency(product.price)}</span>
-            </div>
-          </div>
-        }
+        actions={<ProductStatusActions productId={product.id} productName={product.name} status={product.status} />}
       />
 
-      <MetricStrip
-        items={[
-          {
-            label: 'Price',
-            value: formatCurrency(product.price),
-            helper: product.discountedPrice ? `Discounted ${formatCurrency(product.discountedPrice)}` : 'No discount',
-            tone: 'brand',
-          },
-          {
-            label: 'Inventory',
-            value: product.totalStock,
-            helper: 'Units currently tracked',
-            tone: 'neutral',
-          },
-          {
-            label: 'Views',
-            value: product.viewCount,
-            helper: `Likes ${product.likeCount} • Saves ${product.saveCount}`,
-            tone: 'positive',
-          },
-          {
-            label: 'Seller',
-            value: product.sellerName || 'Unknown seller',
-            helper: [product.category, product.subCategory].filter(Boolean).join(' • ') || 'No category',
-            tone: 'warning',
-          },
-        ]}
-      />
-
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-5">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
           <section className="card-shell card-padding">
-            <div className="label-meta">Product overview</div>
-            <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
-              Listing summary
-            </h2>
-            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <div>
-                <div className="label-meta">Seller</div>
-                <div className="mt-2 text-sm text-primary">{product.sellerName || 'Unknown seller'}</div>
-              </div>
-              <div>
-                <div className="label-meta">Category</div>
-                <div className="mt-2 text-sm text-primary">
-                  {[product.category, product.subCategory].filter(Boolean).join(' • ') || 'Uncategorised'}
-                </div>
-              </div>
-              <div>
-                <div className="label-meta">Updated</div>
-                <div className="mt-2 text-sm text-primary">
-                  {product.updatedAt ? formatFullDateTime(product.updatedAt) : 'Unknown'}
-                </div>
-              </div>
-              <div>
-                <div className="label-meta">Created</div>
-                <div className="mt-2 text-sm text-primary">
-                  {product.createdAt ? formatFullDateTime(product.createdAt) : 'Unknown'}
-                </div>
-              </div>
-            </div>
+            <h2 className="section-title">Details</h2>
+            <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              <Detail label="Price">
+                {hasDiscount && product.discountedPrice !== null ? (
+                  <>
+                    {formatCurrency(product.discountedPrice)}{' '}
+                    <span className="text-muted line-through">{formatCurrency(product.price)}</span>
+                  </>
+                ) : (
+                  formatCurrency(product.price)
+                )}
+              </Detail>
+              <Detail label="Stock">{product.totalStock}</Detail>
+              <Detail label="SKU">{product.sku || EMPTY_VALUE}</Detail>
+              <Detail label="Category">{getCategoryLabel(categories, product.category, product.subCategory)}</Detail>
+              <Detail label="Seller">
+                {product.sellerId ? (
+                  <Link href={`/sellers/${product.sellerId}`} className="link">
+                    {product.sellerBusinessName || product.sellerName}
+                  </Link>
+                ) : (
+                  EMPTY_VALUE
+                )}
+              </Detail>
+              <Detail label="Seller phone">{product.sellerPhone || EMPTY_VALUE}</Detail>
+              <Detail label="Created">{formatFullDateTime(product.createdAt)}</Detail>
+              <Detail label="Updated">{formatFullDateTime(product.updatedAt)}</Detail>
+            </dl>
           </section>
 
           <section className="card-shell card-padding">
-            <div className="label-meta">Description</div>
-            <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
-              Product narrative
-            </h2>
-            <p className="mt-4 text-sm leading-7 text-secondary">
-              {product.description || 'No product description was returned by the detail endpoint.'}
-            </p>
-          </section>
-
-          <section className="card-shell card-padding">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="label-meta">Assets</div>
-                <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
-                  Product imagery
-                </h2>
-                <p className="mt-2 text-sm leading-6 text-secondary">
-                  Images and media metadata currently attached to the product.
-                </p>
-              </div>
-              <span className="command-badge">{product.images.length} assets</span>
-            </div>
-
-            {product.images.length === 0 ? (
-              <div className="table-secondary-row mt-5 text-sm text-secondary">
-                No images were returned by the product detail endpoint.
-              </div>
+            <h2 className="section-title">Images</h2>
+            {images.length === 0 ? (
+              <p className="mt-3 text-sm text-secondary">No images</p>
             ) : (
-              <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {product.images.map((image, index) => (
-                  <article
-                    key={`${image.publicId}-${index}`}
-                    className="overflow-hidden rounded-card border border-border bg-[rgba(15,23,42,0.03)]"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={image.url} alt={product.name} className="h-48 w-full object-cover" />
-                    <div className="border-t border-border p-3 text-xs text-secondary break-all">
-                      {image.publicId || image.url}
-                    </div>
-                  </article>
+              <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {images.map((image, index) => (
+                  <li key={`${image.publicId}-${index}`}>
+                    <a href={image.url} target="_blank" rel="noopener noreferrer" className="block">
+                      <img
+                        src={image.url}
+                        alt={`${product.name}, image ${index + 1}`}
+                        loading="lazy"
+                        className="aspect-square w-full rounded-card border border-border object-cover"
+                      />
+                    </a>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </section>
+
+          {product.description ? (
+            <section className="card-shell card-padding">
+              <h2 className="section-title">Description</h2>
+              <p className="mt-3 whitespace-pre-line text-sm text-secondary">{product.description}</p>
+            </section>
+          ) : null}
+
+          {product.variants.length > 0 ? (
+            <section className="table-card">
+              <h2 className="section-title border-b border-border px-4 py-3">Variants</h2>
+              <div className="table-wrap">
+                <table className="min-w-full text-sm">
+                  <thead className="bg-subtle text-left text-xs text-muted">
+                    <tr>
+                      <th scope="col" className="px-4 py-2.5 font-medium">Color</th>
+                      <th scope="col" className="px-4 py-2.5 font-medium">Size</th>
+                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Price</th>
+                      <th scope="col" className="px-4 py-2.5 text-right font-medium">Stock</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {product.variants.map((variant, index) => (
+                      <tr key={`${variant.color}-${variant.size}-${index}`} className="border-t border-border">
+                        <td className="px-4 py-2.5">{variant.color || EMPTY_VALUE}</td>
+                        <td className="px-4 py-2.5">{variant.size || EMPTY_VALUE}</td>
+                        <td className="px-4 py-2.5 text-right">
+                          {variant.discountedPrice !== null
+                            ? formatCurrency(variant.discountedPrice)
+                            : variant.price !== null
+                              ? formatCurrency(variant.price)
+                              : EMPTY_VALUE}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">{variant.stock}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : null}
         </div>
 
-        <aside className="space-y-5">
+        <aside className="space-y-4">
           <section className="card-shell card-padding">
-            <div className="label-meta">Listing controls</div>
-            <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
-              Product actions
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-secondary">
-              Activate or deactivate the listing with a traceable note.
+            <h2 className="section-title">Top pick</h2>
+            <p className="mt-2 text-sm text-secondary">
+              {!product.isTopPick
+                ? 'Not a top pick'
+                : !product.topPickExpiresAt
+                  ? 'Yes'
+                  : topPickExpired
+                  ? `Expired ${formatShortDate(product.topPickExpiresAt)}`
+                  : `Until ${formatShortDate(product.topPickExpiresAt)}`}
             </p>
-            <div className="mt-4">
-              <ProductStatusActions product={product} />
-            </div>
+            {/* Promoting a product buyers can't see does nothing; removing is always allowed. */}
+            {product.isTopPick || product.status === 'active' ? (
+              <div className="mt-3">
+                <TopPickToggle productId={product.id} isTopPick={product.isTopPick} />
+              </div>
+            ) : null}
           </section>
 
           <section className="card-shell card-padding">
-            <div className="label-meta">System snapshot</div>
-            <h2 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-primary">
-              Performance signals
-            </h2>
-            <div className="mt-5 space-y-4 text-sm">
-              <div className="table-secondary-row">
-                <div className="label-meta">Likes</div>
-                <div className="mt-2 text-primary">{product.likeCount}</div>
-              </div>
-              <div className="table-secondary-row">
-                <div className="label-meta">Views</div>
-                <div className="mt-2 text-primary">{product.viewCount}</div>
-              </div>
-              <div className="table-secondary-row">
-                <div className="label-meta">Saved</div>
-                <div className="mt-2 text-primary">{product.saveCount}</div>
-              </div>
-            </div>
+            <h2 className="section-title">Stats</h2>
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3">
+              <Detail label="Sold">{product.totalSales}</Detail>
+              <Detail label="Views">{product.viewCount}</Detail>
+              <Detail label="Likes">{product.likeCount}</Detail>
+              <Detail label="Saves">{product.saveCount}</Detail>
+            </dl>
           </section>
         </aside>
       </div>
-    </section>
+    </>
   );
 };
 

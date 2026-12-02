@@ -3,38 +3,54 @@
 @tailwind utilities;
 
 :root {
-  --sidebar-bg: #343a40;
-  --sidebar-text: rgba(255, 255, 255, 0.92);
-  --sidebar-heading: #ffffff;
-  --sidebar-active: #ffffff;
-  --sidebar-active-bg: #17a2b8;
-  --sidebar-hover-bg: rgba(255, 255, 255, 0.08);
-  --sidebar-accent: #17a2b8;
-  --topbar-bg: #ffffff;
-  --topbar-border: #dee2e6;
-  --page-bg: #f4f6f9;
-  --page-surface: #f4f6f9;
+  /* Surfaces */
+  --page-bg: #f5f6f8;
   --card-bg: #ffffff;
-  --surface-muted: #f8f9fa;
-  --card-border: #dee2e6;
-  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  --text-primary: #1b1f24;
-  --text-secondary: #2f343a;
-  --text-muted: #4c5661;
-  --blue: #17a2b8;
-  --green: #28a745;
-  --amber: #f39c12;
-  --red: #dc3545;
-  --purple: #6f42c1;
-  --teal: #20c997;
-  --steel: #6c757d;
-  --tone-overview: #17a2b8;
-  --tone-operations: #28a745;
-  --tone-administration: #6f42c1;
-  --metric-brand: #17a2b8;
-  --metric-positive: #28a745;
-  --metric-warning: #f39c12;
-  --metric-danger: #dc3545;
+  --surface-muted: #f1f3f5;
+  --card-border: #e2e5ea;
+  --card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+
+  /* Text (all AA on white and on --page-bg) */
+  --text-primary: #16181c;
+  --text-secondary: #464d57;
+  --text-muted: #5c6470;
+
+  /* One accent: the Zatch ink. Lime is only for the brand mark and the active nav marker. */
+  --accent: #1f1f1f;
+  --accent-hover: #3a3a3a;
+  --brand-lime: #ccff3a;
+  --focus: #1f1f1f;
+
+  /* Status colours: text / background / border */
+  --success-text: #166534;
+  --success-bg: #eaf6ee;
+  --success-border: #bfe3cb;
+  --warning-text: #8a4b05;
+  --warning-bg: #fdf3e1;
+  --warning-border: #f3d6a4;
+  --danger-text: #a61b1b;
+  --danger-bg: #fdecec;
+  --danger-border: #f4c4c4;
+  --info-text: #1e4fa8;
+  --info-bg: #eaf1fc;
+  --info-border: #c3d5f4;
+  --neutral-text: #475060;
+  --neutral-bg: #eff1f4;
+  --neutral-border: #d9dde3;
+
+  /* Solid status fills */
+  --green: #15803d;
+  --amber: #b45309;
+  --red: #b91c1c;
+
+  /* Shell */
+  --sidebar-bg: #1f1f1f;
+  --sidebar-text: #d4d6da;
+  --sidebar-heading: #9a9ea6;
+  --sidebar-hover-bg: rgba(255, 255, 255, 0.06);
+  --sidebar-active-bg: rgba(255, 255, 255, 0.1);
+  --topbar-bg: #ffffff;
+  --topbar-border: #e2e5ea;
 }
 
 @layer base {
@@ -42,16 +58,14 @@
     box-sizing: border-box;
   }
 
-  html {
-    font-size: 14px;
-  }
-
   body {
     margin: 0;
     background: var(--page-bg);
     color: var(--text-primary);
-    font-family: var(--font-plex-sans), sans-serif;
-    font-feature-settings: 'tnum' 1;
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
   }
 
   body,
@@ -70,290 +84,165 @@
   button {
     cursor: pointer;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
 @layer utilities {
+  /* Layout */
   .card-shell {
-    @apply rounded-card border border-border bg-card shadow-card;
+    @apply rounded-card border border-border bg-card;
     box-shadow: var(--card-shadow);
-    border-radius: 0.75rem;
   }
 
   .card-padding {
-    @apply px-5 py-5 sm:px-6;
-  }
-
-  .panel-muted {
-    background: var(--surface-muted);
-  }
-
-  .label-meta {
-    @apply text-[10px] font-semibold uppercase tracking-[0.18em] text-muted;
-    font-family: var(--font-plex-mono), monospace;
+    @apply px-4 py-4 sm:px-5;
   }
 
   .page-heading {
-    @apply text-[clamp(1.55rem,1.25rem+0.9vw,2rem)] font-semibold tracking-[-0.02em] text-primary;
+    @apply text-xl font-semibold leading-7 text-primary sm:text-2xl sm:leading-8;
   }
 
-  .subtle-text {
-    @apply text-secondary;
+  .section-title {
+    @apply text-base font-semibold leading-6 text-primary;
   }
 
+  /* Small label above a value or a group (sentence case, never uppercase). */
+  .label-meta {
+    @apply text-xs font-medium text-muted;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-primary;
+  }
+
+  .link {
+    @apply font-medium text-primary underline decoration-[color:var(--card-border)] underline-offset-2 hover:decoration-[color:var(--text-primary)];
+  }
+
+  .alert-error {
+    @apply rounded-md border px-3 py-2 text-sm;
+    color: var(--danger-text);
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+  }
+
+  /* Buttons */
+  .btn-base {
+    @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn-base text-white;
+    background: var(--accent);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+
+  .btn-success {
+    @apply btn-base text-white;
+    background: var(--green);
+  }
+
+  .btn-danger {
+    @apply btn-base text-white;
+    background: var(--red);
+  }
+
+  .btn-success:hover:not(:disabled),
+  .btn-danger:hover:not(:disabled) {
+    filter: brightness(0.92);
+  }
+
+  .btn-ghost {
+    @apply btn-base border border-border bg-card text-primary hover:bg-[var(--surface-muted)];
+  }
+
+  .btn-icon {
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card text-secondary transition-colors hover:bg-[var(--surface-muted)] hover:text-primary;
+  }
+
+  /* Form controls */
+  .input-base,
+  .select-base {
+    @apply h-9 rounded-md border border-border bg-card px-3 text-sm text-primary transition-colors placeholder:text-muted focus:border-[color:var(--accent)] disabled:bg-[var(--surface-muted)];
+  }
+
+  .textarea-base {
+    @apply rounded-md border border-border bg-card px-3 py-2 text-sm text-primary transition-colors placeholder:text-muted focus:border-[color:var(--accent)] disabled:bg-[var(--surface-muted)];
+  }
+
+  /* Status badge (see components/StatusBadge.tsx for colours) */
   .status-pill {
-    @apply inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em];
-    font-family: var(--font-plex-mono), monospace;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium;
   }
 
+  /* Tables */
   .table-card {
     @apply card-shell overflow-hidden;
-    background: var(--card-bg);
   }
 
   .table-wrap {
     @apply overflow-x-auto;
   }
 
-  .btn-base {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60;
-  }
-
-  .btn-primary {
-    @apply btn-base bg-brand text-white hover:brightness-95;
-  }
-
-  .btn-success {
-    @apply btn-base bg-success text-white hover:brightness-95;
-  }
-
-  .btn-danger {
-    @apply btn-base bg-danger text-white hover:brightness-95;
-  }
-
-  .btn-ghost {
-    @apply btn-base border border-border bg-white text-primary hover:bg-slate-50;
-  }
-
-  .btn-icon {
-    @apply inline-flex h-10 w-10 items-center justify-center rounded-md border border-border bg-white text-secondary transition hover:bg-slate-50 hover:text-primary;
-  }
-
-  .input-base {
-    @apply h-11 rounded-md border border-border bg-white px-3.5 text-sm text-primary outline-none transition focus:border-brand focus:ring-2 focus:ring-cyan-100;
-  }
-
-  .textarea-base {
-    @apply rounded-md border border-border bg-white px-3.5 py-3 text-sm text-primary outline-none transition focus:border-brand focus:ring-2 focus:ring-cyan-100;
-  }
-
-  .select-base {
-    @apply h-11 rounded-md border border-border bg-white px-3.5 text-sm text-primary outline-none transition focus:border-brand focus:ring-2 focus:ring-cyan-100;
-  }
-
-  .badge-role {
-    @apply inline-flex items-center rounded-full border border-border bg-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em];
+  .table-secondary-row {
+    @apply rounded-md bg-[var(--surface-muted)] px-3 py-2 text-sm text-secondary;
   }
 
   .toolbar-card {
-    @apply card-shell px-4 py-4 sm:px-5;
-    background: var(--card-bg);
+    @apply card-shell px-4 py-3;
   }
 
-  .command-badge {
-    @apply inline-flex items-center rounded-full border border-border bg-white px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary;
-    font-family: var(--font-plex-mono), monospace;
-  }
-
+  /* Metrics */
   .metric-card {
-    @apply card-shell relative overflow-hidden px-4 py-4;
-    background: var(--card-bg);
-    border-top-width: 3px;
-    border-top-style: solid;
-    border-top-color: var(--card-border);
+    @apply card-shell px-4 py-3;
   }
 
   .metric-label {
-    @apply text-[10px] font-semibold uppercase tracking-[0.16em] text-muted;
-    font-family: var(--font-plex-mono), monospace;
+    @apply text-sm text-secondary;
   }
 
   .metric-value {
-    @apply mt-3 font-semibold tracking-[-0.03em] text-[clamp(1.35rem,1.1rem+0.6vw,1.85rem)] tabular-nums;
+    @apply mt-1 break-words text-2xl font-semibold leading-8 text-primary;
   }
 
   .metric-helper {
-    @apply mt-2 text-sm text-secondary;
+    @apply mt-0.5 text-sm text-muted;
   }
 
+  /* Menus */
   .menu-panel {
-    @apply absolute z-30 rounded-card border border-border bg-white p-2 shadow-card;
+    @apply absolute z-30 rounded-md border border-border bg-card p-1 shadow-lg;
   }
 
   .menu-action {
-    @apply inline-flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-primary transition hover:bg-[var(--surface-muted)];
+    @apply inline-flex w-full items-center justify-between rounded px-3 py-2 text-left text-sm text-primary transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .menu-action-success {
-    @apply menu-action text-[color:var(--metric-positive)];
+    @apply menu-action;
+    color: var(--success-text);
   }
 
   .menu-action-danger {
-    @apply menu-action text-[color:var(--metric-danger)];
-  }
-
-  .table-secondary-row {
-    @apply rounded-card border border-border bg-slate-50 px-4 py-3;
-  }
-
-  .section-chip {
-    @apply inline-flex items-center gap-2 rounded-full border border-border bg-white px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-secondary;
-    font-family: var(--font-plex-mono), monospace;
-  }
-
-  .tone-chip {
-    @apply inline-flex items-center gap-2 rounded-full border border-border bg-white px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em];
-    font-family: var(--font-plex-mono), monospace;
-  }
-
-  .tone-chip-dot {
-    @apply h-2 w-2 rounded-full;
-  }
-
-  .tone-overview {
-    color: var(--tone-overview);
-  }
-
-  .tone-operations {
-    color: var(--tone-operations);
-  }
-
-  .tone-administration {
-    color: var(--tone-administration);
-  }
-
-  .metric-card-analytics {
-    @apply min-h-[150px] px-5 py-5;
-  }
-
-  .metric-card-brand {
-    border-top-color: var(--metric-brand);
-    background: linear-gradient(180deg, rgba(23, 162, 184, 0.06), #ffffff 46%);
-  }
-
-  .metric-card-positive {
-    border-top-color: var(--metric-positive);
-    background: linear-gradient(180deg, rgba(40, 167, 69, 0.06), #ffffff 46%);
-  }
-
-  .metric-card-warning {
-    border-top-color: var(--metric-warning);
-    background: linear-gradient(180deg, rgba(243, 156, 18, 0.08), #ffffff 46%);
-  }
-
-  .metric-card-danger {
-    border-top-color: var(--metric-danger);
-    background: linear-gradient(180deg, rgba(220, 53, 69, 0.06), #ffffff 46%);
-  }
-
-  .metric-card-neutral {
-    border-top-color: #6c757d;
-    background: linear-gradient(180deg, rgba(108, 117, 125, 0.05), #ffffff 46%);
-  }
-
-  .metric-trend {
-    @apply mt-4 flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs text-secondary;
-    background: #f8f9fa;
-    font-family: var(--font-plex-mono), monospace;
-  }
-
-  .filter-chip {
-    @apply inline-flex items-center gap-2 rounded-full border border-border bg-white px-3 py-1 text-[11px] font-medium text-secondary;
-  }
-
-  .filter-chip-active {
-    @apply filter-chip border-transparent text-white;
-    background: var(--metric-brand);
-  }
-
-  .filter-chip-system {
-    @apply filter-chip;
-    color: var(--tone-administration);
-    border-color: rgba(95, 111, 190, 0.22);
-    background: rgba(95, 111, 190, 0.08);
-  }
-
-  .analytics-panel {
-    @apply card-shell relative overflow-hidden px-5 py-5 sm:px-6;
-    background: var(--card-bg);
-  }
-
-  .analytics-panel::before {
-    content: '';
-    @apply absolute inset-x-0 top-0 h-[3px];
-    background: var(--metric-brand);
-  }
-
-  .chart-wrap {
-    @apply mt-5 rounded-card border border-border p-4;
-    background: #f8f9fa;
-  }
-
-  .chart-meta {
-    @apply text-[10px] font-semibold uppercase tracking-[0.16em] text-muted;
-    font-family: var(--font-plex-mono), monospace;
-  }
-
-  .insight-band {
-    @apply mt-4 grid gap-3;
-  }
-
-  .insight-card {
-    @apply rounded-card border border-border px-4 py-3 text-sm;
-    background: #f8f9fa;
-  }
-
-  .system-card {
-    border-color: rgba(111, 66, 193, 0.28);
-    box-shadow: var(--card-shadow);
-  }
-
-  .page-shell {
-    @apply relative;
-  }
-
-  .page-shell::before {
-    display: none;
-  }
-
-  .table-kicker {
-    @apply text-[10px] font-semibold uppercase tracking-[0.18em];
-    font-family: var(--font-plex-mono), monospace;
-  }
-
-  .action-band {
-    @apply rounded-card border border-border px-4 py-3;
-    background: #f8f9fa;
-    border-left: 4px solid var(--metric-brand);
-  }
-
-  .skeleton {
-    background: linear-gradient(90deg, rgba(213, 221, 229, 0.7) 25%, rgba(241, 244, 246, 0.95) 50%, rgba(213, 221, 229, 0.7) 75%);
-    background-size: 200% 100%;
-    animation: shimmer 1.4s ease infinite;
-  }
-
-  .scrollbar-thin {
-    scrollbar-width: thin;
-  }
-
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: #bcc9d7;
-    border-radius: 9999px;
+    @apply menu-action;
+    color: var(--danger-text);
   }
 
   .menu-disclosure > summary {
@@ -363,13 +252,25 @@
   .menu-disclosure > summary::-webkit-details-marker {
     display: none;
   }
-}
 
-@keyframes shimmer {
-  0% {
-    background-position: 200% 0;
+  /* Filter chips: quick filters and segmented links */
+  .filter-chip {
+    @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-secondary transition-colors hover:text-primary;
   }
-  100% {
-    background-position: -200% 0;
+
+  .filter-chip-active {
+    @apply filter-chip;
+    /* Plain declarations: @apply text-white loses to the text-secondary inside filter-chip. */
+    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .filter-chip-active:hover {
+    color: #fff;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
   }
 }

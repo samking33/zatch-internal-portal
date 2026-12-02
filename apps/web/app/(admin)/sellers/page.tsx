@@ -3,192 +3,133 @@ import Link from 'next/link';
 import { DataTable } from '../../../components/DataTable';
 import { EmptyState } from '../../../components/EmptyState';
 import { FilterToolbar } from '../../../components/FilterToolbar';
-import { MetricStrip } from '../../../components/MetricStrip';
-import { OverflowMenu } from '../../../components/OverflowMenu';
 import { PageHeader } from '../../../components/PageHeader';
 import { QueryPagination } from '../../../components/QueryPagination';
+import { SellerName } from '../../../components/SellerName';
 import { StatusBadge } from '../../../components/StatusBadge';
+import { Tabs } from '../../../components/Tabs';
 import { SellerStatusActions } from '../../../features/sellers/SellerStatusActions';
-import { fetchSellerCounts, fetchSellerPage } from '../../../lib/admin-data';
-import { clampLimit, clampPage, formatFullDateTime } from '../../../lib/format';
+import { fetchSellerPage } from '../../../lib/admin-data';
+import { EMPTY_VALUE, clampLimit, clampPage, escapeRegex, formatShortDate } from '../../../lib/format';
+
+const STATUSES = ['pending', 'active', 'approved', 'rejected'] as const;
 
 type SellersPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const getSellerRowTone = (status: string) => {
-  const normalized = status.toLowerCase();
-
-  if (normalized === 'pending') return 'warning' as const;
-  if (normalized === 'approved' || normalized === 'active') return 'success' as const;
-  if (normalized === 'rejected') return 'danger' as const;
-
-  return 'neutral' as const;
-};
-
 const SellersPage = async ({ searchParams }: SellersPageProps) => {
-  const resolvedSearchParams = (await searchParams) ?? {};
-  const page = clampPage(typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1');
-  const limit = clampLimit(typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20');
-  const status = typeof resolvedSearchParams.status === 'string' ? resolvedSearchParams.status : '';
-  const search = typeof resolvedSearchParams.search === 'string' ? resolvedSearchParams.search : '';
+  const query = await searchParams;
+  const page = clampPage(typeof query.page === 'string' ? query.page : undefined);
+  const limit = clampLimit(typeof query.limit === 'string' ? query.limit : undefined);
+  const status = STATUSES.find((value) => value === query.status) ?? '';
+  const search = typeof query.search === 'string' ? query.search.trim().slice(0, 100) : '';
 
-  const [sellerResult, sellerCounts] = await Promise.all([
-    fetchSellerPage({
+  let sellers: Awaited<ReturnType<typeof fetchSellerPage>>;
+  try {
+    sellers = await fetchSellerPage({
       page,
       limit,
       ...(status ? { status } : {}),
-      ...(search ? { search } : {}),
-    }),
-    fetchSellerCounts(),
-  ]);
+      ...(search ? { search: escapeRegex(search) } : {}),
+    });
+  } catch {
+    return (
+      <>
+        <PageHeader title="Sellers" />
+        <p role="alert" className="card-shell card-padding text-sm text-secondary">
+          Couldn&apos;t load sellers.
+        </p>
+      </>
+    );
+  }
+
+  const counts = sellers.counts;
+  const hasPending = sellers.items.some((seller) => seller.sellerStatus === 'pending');
+  const total = sellers.pagination.total;
+  const statusTabs = [
+    { key: 'pending', label: `Pending (${counts.pending ?? 0})` },
+    // Approving a seller sets 'active'; older sellers may still carry 'approved'.
+    { key: 'active', label: `Approved (${counts.active ?? 0})` },
+    ...(counts.approved ? [{ key: 'approved', label: `Approved, legacy (${counts.approved})` }] : []),
+    { key: 'rejected', label: `Rejected (${counts.rejected ?? 0})` },
+    {
+      key: 'all',
+      label: `All (${(counts.pending ?? 0) + (counts.active ?? 0) + (counts.approved ?? 0) + (counts.rejected ?? 0)})`,
+    },
+  ];
+  const statusHref = (key: string, withSearch = true) => {
+    const params = new URLSearchParams();
+    if (key !== 'all') params.set('status', key);
+    if (withSearch && search) params.set('search', search);
+    return params.size ? `/sellers?${params}` : '/sellers';
+  };
+  const clearSearchHref = statusHref(status || 'all', false);
 
   const queryParams: Record<string, string> = {};
   if (status) queryParams.status = status;
   if (search) queryParams.search = search;
-  if (limit) queryParams.limit = String(limit);
+  if (limit !== 20) queryParams.limit = String(limit);
 
   return (
-    <section className="space-y-5">
-      <PageHeader
-        eyebrow="Sellers"
-        title="Sellers"
-        description="Approve, reject, or suspend seller accounts."
-        tone="review"
-        actions={
-          <Link href="/sellers?status=pending" className="btn-primary px-4">
-            Open pending queue
-          </Link>
-        }
-        insight={
-          <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-warning)]">Pending review</div>
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
-                  {sellerCounts.pending}
-                </div>
-                <div className="mt-2 text-sm text-secondary">
-                  sellers need a decision
-                </div>
-              </div>
-              <span className="command-badge">{sellerCounts.approved} approved</span>
-            </div>
-          </div>
-        }
-      />
+    <>
+      <PageHeader title="Sellers" />
 
-      <MetricStrip
-        items={[
-          {
-            label: 'Total sellers',
-            value: sellerCounts.total,
-            helper: `${sellerResult.pagination.total} in current result set`,
-            tone: 'brand',
-          },
-          {
-            label: 'Pending review',
-            value: sellerCounts.pending,
-            helper: 'Waiting for approval or rejection',
-            tone: 'warning',
-          },
-          {
-            label: 'Approved',
-            value: sellerCounts.approved,
-            helper: 'Ready for activation and monitoring',
-            tone: 'positive',
-          },
-          {
-            label: 'Rejected',
-            value: sellerCounts.rejected,
-            helper: 'Applications closed out with notes',
-            tone: 'danger',
-          },
-        ]}
-      />
+      <Tabs tabs={statusTabs} activeTab={status || 'all'} buildHref={statusHref} />
 
       <FilterToolbar
         action="/sellers"
-        tone="review"
-        resetHref="/sellers"
-        submitLabel="Apply"
-        hiddenFields={<input type="hidden" name="limit" value={limit} />}
-        resultCount={`${sellerResult.pagination.total} matching sellers`}
+        resetHref={clearSearchHref}
+        hiddenFields={
+          <>
+            {status ? <input type="hidden" name="status" value={status} /> : null}
+            {limit !== 20 ? <input type="hidden" name="limit" value={limit} /> : null}
+          </>
+        }
         search={
-          <input
-            type="search"
-            name="search"
-            defaultValue={search}
-            placeholder="Search seller name, business, email, or GST"
-            className="input-base w-full"
-          />
-        }
-        primaryFilters={
-          <select name="status" defaultValue={status} className="select-base min-w-[190px]">
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="active">Active</option>
-          </select>
-        }
-        quickFilters={
           <>
-            <Link href="/sellers?status=pending" className={status === 'pending' ? 'filter-chip-active' : 'filter-chip'}>
-              Pending review
-            </Link>
-            <Link href="/sellers?status=approved" className={status === 'approved' ? 'filter-chip-active' : 'filter-chip'}>
-              Approved
-            </Link>
-            <Link href="/sellers?status=rejected" className={status === 'rejected' ? 'filter-chip-active' : 'filter-chip'}>
-              Rejected
-            </Link>
-            <Link href="/sellers" className={!status && !search ? 'filter-chip-active' : 'filter-chip'}>
-              All sellers
-            </Link>
+            <label htmlFor="seller-search" className="field-label">
+              Search
+            </label>
+            <input
+              id="seller-search"
+              type="search"
+              name="search"
+              maxLength={100}
+              defaultValue={search}
+              placeholder="Name, business, phone or email"
+              className="input-base w-full"
+            />
           </>
         }
-        activeFilters={
-          <>
-            {status ? <span className="filter-chip-active">Status: {status}</span> : null}
-            {search ? <span className="filter-chip">Search: {search}</span> : null}
-          </>
-        }
+        submitLabel="Search"
       />
 
       <DataTable
-        data={sellerResult.items}
-        getRowKey={(item) => item.id}
-        title="Sellers"
-        description={`${sellerResult.pagination.total} sellers`}
-        tone="review"
-        resultCount={`Page ${sellerResult.pagination.page} of ${sellerResult.pagination.totalPages}`}
-        density="compact"
-        stickyLastColumn
-        rowTone={(item) => getSellerRowTone(item.sellerStatus)}
-        secondaryContent={(item) => (
-          <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-3">
-            <span>{[item.countryCode, item.phone].filter(Boolean).join(' ') || 'Phone unavailable'}</span>
-            <span>{item.email || 'No email provided'}</span>
-            <span>
-              {[item.address.city || item.address.billingAddress, item.address.state, item.address.pincode]
-                .filter(Boolean)
-                .join(' • ') || 'No location details'}
-            </span>
-          </div>
-        )}
+        data={sellers.items}
+        getRowKey={(seller) => seller.id}
+        resultCount={`${total} ${total === 1 ? 'seller' : 'sellers'}`}
+        rowTone={(seller) => (seller.sellerStatus === 'pending' ? 'warning' : null)}
         emptyState={
-          <EmptyState
-            title="No sellers found"
-            description="No sellers match your filters."
-          />
+          search ? (
+            <EmptyState
+              title="No sellers match this search"
+              action={
+                <Link href={clearSearchHref} className="btn-ghost">
+                  Clear search
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState title="No sellers" />
+          )
         }
         footer={
           <QueryPagination
-            page={sellerResult.pagination.page}
-            totalPages={sellerResult.pagination.totalPages}
-            totalItems={sellerResult.pagination.total}
-            pageSize={sellerResult.pagination.limit}
+            page={sellers.pagination.page}
+            totalPages={sellers.pagination.totalPages}
+            totalItems={total}
+            pageSize={limit}
             params={queryParams}
           />
         }
@@ -196,55 +137,54 @@ const SellersPage = async ({ searchParams }: SellersPageProps) => {
           {
             key: 'seller',
             header: 'Seller',
-            className: 'min-w-[260px]',
-            priority: 'primary',
-            render: (item) => (
+            className: 'min-w-[12rem]',
+            render: (seller) => (
               <div>
-                <div className="font-semibold text-primary">{item.username}</div>
-                <div className="mt-1 text-xs text-secondary">{item.businessName}</div>
+                <SellerName id={seller.id} businessName={seller.businessName} username={seller.username} />
               </div>
             ),
+          },
+          {
+            key: 'phone',
+            header: 'Phone',
+            priority: 'tertiary',
+            className: 'whitespace-nowrap',
+            render: (seller) => [seller.countryCode, seller.phone].filter(Boolean).join(' ') || EMPTY_VALUE,
+          },
+          {
+            key: 'products',
+            header: 'Products',
+            priority: 'secondary',
+            className: 'text-right',
+            render: (seller) => seller.productCount ?? EMPTY_VALUE,
           },
           {
             key: 'status',
-            header: 'Review status',
-            className: 'min-w-[140px]',
-            priority: 'secondary',
-            render: (item) => <StatusBadge status={item.sellerStatus} />,
+            header: 'Status',
+            render: (seller) => <StatusBadge status={seller.sellerStatus === 'active' ? 'approved' : seller.sellerStatus} />,
           },
           {
-            key: 'created',
-            header: 'Submitted',
-            className: 'min-w-[180px]',
+            key: 'joined',
+            header: 'Joined',
             priority: 'secondary',
-            render: (item) => (
-              <span className="text-sm text-secondary">
-                {item.createdAt ? formatFullDateTime(item.createdAt) : 'Unknown'}
-              </span>
-            ),
+            className: 'whitespace-nowrap',
+            render: (seller) => formatShortDate(seller.createdAt),
           },
-          {
-            key: 'actions',
-            header: 'Action',
-            className: 'min-w-[170px]',
-            priority: 'action',
-            render: (item) => (
-              <div className="flex items-center justify-end gap-2">
-                <Link href={`/sellers/${item.id}`} className="btn-ghost px-3 text-xs">
-                  Review
-                </Link>
-                <OverflowMenu>
-                  <Link href={`/sellers/${item.id}`} className="menu-action">
-                    Open seller record
-                  </Link>
-                  <SellerStatusActions seller={item} layout="menu" compact />
-                </OverflowMenu>
-              </div>
-            ),
-          },
+          // Only pending rows get quick actions: the list can't tell a suspended seller from a rejected one.
+          ...(hasPending
+            ? [
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  priority: 'action' as const,
+                  render: (seller: (typeof sellers.items)[number]) =>
+                    seller.sellerStatus === 'pending' ? <SellerStatusActions seller={seller} compact /> : null,
+                },
+              ]
+            : []),
         ]}
       />
-    </section>
+    </>
   );
 };
 

@@ -5,11 +5,21 @@ import {
   ADMIN_SESSION_TOKEN_COOKIE,
   ADMIN_SESSION_USER_COOKIE,
   canAccessPortal,
-  canManageAdmins,
 } from './lib/admin-api';
 import { parseSessionUserCookie } from './lib/session-cookie';
 
-const PROTECTED_PATHS = ['/dashboard', '/sellers', '/products', '/orders', '/settlements', '/admins'];
+const PROTECTED_PATHS = [
+  '/dashboard',
+  '/sellers',
+  '/products',
+  '/categories',
+  '/orders',
+  '/shipping',
+  '/settlements',
+  '/analytics',
+  '/ads',
+  '/zatch-hours',
+];
 
 const redirectToLogin = (request: NextRequest): NextResponse => {
   const loginUrl = new URL('/login', request.url);
@@ -42,10 +52,6 @@ export const middleware = async (request: NextRequest): Promise<NextResponse> =>
     return redirectToLogin(request);
   }
 
-  if (pathname.startsWith('/admins') && !canManageAdmins(user)) {
-    return NextResponse.redirect(new URL('/dashboard', request.url));
-  }
-
   return NextResponse.next();
 };
 
@@ -54,8 +60,12 @@ export const config = {
     '/dashboard/:path*',
     '/sellers/:path*',
     '/products/:path*',
+    '/categories/:path*',
     '/orders/:path*',
+    '/shipping/:path*',
     '/settlements/:path*',
-    '/admins/:path*',
+    '/analytics/:path*',
+    '/ads/:path*',
+    '/zatch-hours/:path*',
   ],
 };

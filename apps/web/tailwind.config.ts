@@ -6,7 +6,6 @@ const config: Config = {
     './components/**/*.{ts,tsx}',
     './features/**/*.{ts,tsx}',
     './lib/**/*.{ts,tsx}',
-    './store/**/*.{ts,tsx}',
   ],
   theme: {
     extend: {
@@ -14,21 +13,21 @@ const config: Config = {
         sidebar: 'var(--sidebar-bg)',
         page: 'var(--page-bg)',
         card: 'var(--card-bg)',
+        subtle: 'var(--surface-muted)',
         border: 'var(--card-border)',
         muted: 'var(--text-muted)',
         secondary: 'var(--text-secondary)',
         primary: 'var(--text-primary)',
-        brand: 'var(--blue)',
+        brand: 'var(--accent)',
         success: 'var(--green)',
         warning: 'var(--amber)',
         danger: 'var(--red)',
-        purple: 'var(--purple)',
       },
       boxShadow: {
         card: 'var(--card-shadow)',
       },
       borderRadius: {
-        card: '14px',
+        card: '8px',
       },
       fontSize: {
         base: ['14px', '20px'],

@@ -12,19 +12,22 @@ type TabsProps = {
 };
 
 export const Tabs = ({ tabs, activeTab, buildHref }: TabsProps) => (
-  <div className="flex gap-1 rounded-xl border border-border bg-[color:var(--surface-secondary)] p-1">
-    {tabs.map((tab) => (
-      <Link
-        key={tab.key}
-        href={buildHref(tab.key)}
-        className={
-          activeTab === tab.key
-            ? 'rounded-lg bg-[color:var(--surface-primary)] px-4 py-2 text-sm font-semibold text-primary shadow-sm transition-all'
-            : 'rounded-lg px-4 py-2 text-sm font-medium text-secondary transition-all hover:text-primary'
-        }
-      >
-        {tab.label}
-      </Link>
-    ))}
-  </div>
+  <nav aria-label="Page sections" className="scrollbar-thin flex gap-4 overflow-x-auto border-b border-border">
+    {tabs.map((tab) => {
+      const active = activeTab === tab.key;
+
+      return (
+        <Link
+          key={tab.key}
+          href={buildHref(tab.key)}
+          aria-current={active ? 'page' : undefined}
+          className={`whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors ${
+            active ? 'border-[color:var(--accent)] text-primary' : 'border-transparent text-secondary hover:text-primary'
+          }`}
+        >
+          {tab.label}
+        </Link>
+      );
+    })}
+  </nav>
 );

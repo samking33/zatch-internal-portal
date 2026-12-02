@@ -5,7 +5,8 @@ import { getServerSession } from './server-fetch';
 
 type RouteContext = {
   params: Promise<{
-    path: string[];
+    // Optional so `[[...path]]` routes can reach the upstream root (e.g. POST /api/v1/category).
+    path?: string[];
   }>;
 };
 
@@ -13,8 +14,11 @@ type ProxyHandler = (request: NextRequest, context: RouteContext) => Promise<Nex
 
 type ProxyRouteOptions = {
   upstreamPrefix: string;
-  authorize?: (user: AdminSessionUser, upstreamPath: string) => boolean;
+  authorize?: (user: AdminSessionUser, upstreamPath: string, method: string) => boolean;
 };
+
+// Uploads are capped at 4 MB in the forms; this stops oversized bodies before they are buffered.
+const MAX_BODY_BYTES = 6 * 1024 * 1024;
 
 const jsonError = (message: string, status: number): NextResponse =>
   NextResponse.json(
@@ -33,6 +37,8 @@ const parseSegments = (path: string[]): string[] | null => {
     }
     if (segment.includes('/') || segment.includes('..')) return null;
     const cleaned = segment.trim();
+    // A lone '.' is a dot segment the URL parser would collapse, bypassing path allowlists.
+    if (cleaned === '.') return null;
     if (cleaned) segments.push(cleaned);
   }
   return segments;
@@ -46,24 +52,19 @@ const createProxyHandler = ({ upstreamPrefix, authorize }: ProxyRouteOptions): P
       return jsonError('Unauthorized', 401);
     }
 
-    const { path } = await context.params;
-    if (!Array.isArray(path) || path.length === 0) {
-      return jsonError('Not found', 404);
-    }
-
+    const { path = [] } = await context.params;
     const segments = parseSegments(path);
     if (segments === null) {
       return jsonError('Invalid path', 400);
     }
-    if (segments.length === 0) {
-      return jsonError('Not found', 404);
-    }
 
-    const upstreamPath = segments
-      .join('/')
-      .replace(new RegExp(`^api/v1/${upstreamPrefix}/?`, 'i'), '');
+    const hasPrefix =
+      segments.slice(0, 3).join('/').toLowerCase() === `api/v1/${upstreamPrefix}`.toLowerCase();
+    const upstreamSegments = hasPrefix ? segments.slice(3) : segments;
+    const upstreamPath = upstreamSegments.join('/');
+    const method = request.method.toUpperCase();
 
-    if (authorize && !authorize(session.user, upstreamPath)) {
+    if (authorize && !authorize(session.user, upstreamPath, method)) {
       return jsonError('Forbidden', 403);
     }
 
@@ -72,12 +73,26 @@ const createProxyHandler = ({ upstreamPrefix, authorize }: ProxyRouteOptions): P
     const contentType = request.headers.get('content-type');
     if (contentType) headers.set('Content-Type', contentType);
 
-    const upstreamUrl = `${getAdminApiUrl()}/api/v1/${upstreamPrefix}/${upstreamPath}${request.nextUrl.search}`;
-    const method = request.method.toUpperCase();
-    const hasBody = !['GET', 'HEAD'].includes(method);
-    const body = hasBody ? await request.text() : undefined;
+    // Re-encode so a decoded '?', '#' or backslash cannot change the upstream URL after authorize ran.
+    const encodedPath = upstreamSegments.map(encodeURIComponent).join('/');
+    const upstreamUrl = `${getAdminApiUrl()}/api/v1/${upstreamPrefix}${encodedPath ? `/${encodedPath}` : ''}${request.nextUrl.search}`;
     const upstreamInit: RequestInit = { method, headers, cache: 'no-store' };
-    if (hasBody && body) upstreamInit.body = body;
+    // The size cap needs a declared length (browsers always send one); refuse a body without it.
+    const declaredLength = ['GET', 'HEAD'].includes(method) ? null : request.headers.get('content-length');
+    if (declaredLength === null && request.body !== null && !['GET', 'HEAD'].includes(method)) {
+      return jsonError('Length required', 411);
+    }
+    if (declaredLength !== null) {
+      const length = Number(declaredLength);
+      if (!Number.isSafeInteger(length) || length < 0) {
+        return jsonError('Invalid request', 400);
+      }
+      if (length > MAX_BODY_BYTES) {
+        return jsonError('Upload is too large', 413);
+      }
+      // Raw bytes keep multipart bodies (ad and category images) intact with their boundary.
+      if (length > 0) upstreamInit.body = await request.arrayBuffer();
+    }
 
     let upstream: Response;
     const timeoutController = new AbortController();

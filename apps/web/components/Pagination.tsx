@@ -26,21 +26,9 @@ const getPageRange = (page: number, totalPages: number): Array<number | 'ellipsi
   return [1, 'ellipsis', page - 1, page, page + 1, 'ellipsis', totalPages];
 };
 
-export const Pagination = ({
-  page,
-  totalPages,
-  totalItems,
-  pageSize,
-  onPageChange,
-}: PaginationProps) => {
+export const Pagination = ({ page, totalPages, totalItems, pageSize, onPageChange }: PaginationProps) => {
   if (totalPages <= 1) {
-    return (
-      <div className="flex items-center justify-between border-t border-border px-5 py-4 text-sm text-secondary">
-        <span className="font-medium">
-          Showing {Math.min(totalItems, pageSize)} of {totalItems} results
-        </span>
-      </div>
-    );
+    return null;
   }
 
   const start = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -48,52 +36,53 @@ export const Pagination = ({
   const items = getPageRange(page, totalPages);
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border px-5 py-4 text-sm text-secondary sm:flex-row sm:items-center sm:justify-between">
-      <span className="font-medium">
-        Showing {start}-{end} of {totalItems} results
+    <nav
+      aria-label="Pagination"
+      className="flex flex-col gap-2 border-t border-border px-4 py-3 text-sm text-secondary sm:flex-row sm:items-center sm:justify-between"
+    >
+      <span>
+        {start}–{end} of {totalItems}
       </span>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1">
         <button
           type="button"
-          className="btn-ghost gap-1 px-3"
+          className="btn-icon h-8 w-8"
           onClick={() => onPageChange(page - 1)}
           disabled={page === 1}
+          aria-label="Previous page"
         >
           <ChevronLeftIcon className="h-4 w-4" />
-          Previous
         </button>
-        <div className="flex items-center gap-1">
-          {items.map((item, index) =>
-            item === 'ellipsis' ? (
-              <span key={`ellipsis-${index}`} className="px-2 text-secondary">
-                ...
-              </span>
-            ) : (
-              <button
-                key={item}
-                type="button"
-                onClick={() => onPageChange(item)}
-                className={
-                  item === page
-                    ? 'inline-flex h-10 min-w-10 items-center justify-center rounded-xl bg-brand px-3 text-sm font-semibold text-white shadow-[0_16px_28px_rgba(37,99,235,0.22)]'
-                    : 'inline-flex h-10 min-w-10 items-center justify-center rounded-xl border border-border bg-white/88 px-3 text-sm font-semibold text-primary hover:bg-white'
-                }
-              >
-                {item}
-              </button>
-            ),
-          )}
-        </div>
+        {items.map((item, index) =>
+          item === 'ellipsis' ? (
+            <span key={`ellipsis-${index}`} className="px-1" aria-hidden="true">
+              …
+            </span>
+          ) : (
+            <button
+              key={item}
+              type="button"
+              onClick={() => onPageChange(item)}
+              aria-current={item === page ? 'page' : undefined}
+              aria-label={`Page ${item}`}
+              className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm font-medium ${
+                item === page ? 'bg-brand text-white' : 'text-primary hover:bg-subtle'
+              }`}
+            >
+              {item}
+            </button>
+          ),
+        )}
         <button
           type="button"
-          className="btn-ghost gap-1 px-3"
+          className="btn-icon h-8 w-8"
           onClick={() => onPageChange(page + 1)}
           disabled={page === totalPages}
+          aria-label="Next page"
         >
-          Next
           <ChevronRightIcon className="h-4 w-4" />
         </button>
       </div>
-    </div>
+    </nav>
   );
 };

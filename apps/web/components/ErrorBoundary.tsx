@@ -27,10 +27,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   public render(): ReactNode {
     if (this.state.hasError) {
       return this.props.fallback ?? (
-        <div className="card-shell flex min-h-[280px] flex-col items-center justify-center px-6 py-10 text-center">
-          <span className="label-meta">Unexpected error</span>
-          <h2 className="mt-3 text-lg font-medium text-primary">Something went wrong</h2>
-          <p className="mt-2 max-w-md text-sm text-secondary">Please reload the page and try again.</p>
+        <div role="alert" className="card-shell flex flex-col items-center gap-3 px-4 py-10 text-center">
+          <p className="text-sm text-secondary">Something went wrong.</p>
+          <button type="button" className="btn-ghost" onClick={() => window.location.reload()}>
+            Reload page
+          </button>
         </div>
       );
     }

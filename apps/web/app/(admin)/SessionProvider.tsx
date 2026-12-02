@@ -43,9 +43,12 @@ export const SessionProvider = ({
       notify: (toast) => {
         const id = crypto.randomUUID();
         setToasts((current) => [...current.slice(-2), { ...toast, id }]);
-        window.setTimeout(() => {
-          setToasts((current) => current.filter((item) => item.id !== id));
-        }, 4000);
+        // Errors stay until dismissed.
+        if (toast.type !== 'error') {
+          window.setTimeout(() => {
+            setToasts((current) => current.filter((item) => item.id !== id));
+          }, 4000);
+        }
       },
       logout: async () => {
         await fetch('/api/session/logout', {

@@ -3,170 +3,201 @@ import Link from 'next/link';
 import { DataTable } from '../../../components/DataTable';
 import { EmptyState } from '../../../components/EmptyState';
 import { FilterToolbar } from '../../../components/FilterToolbar';
-import { MetricStrip } from '../../../components/MetricStrip';
-import { OverflowMenu } from '../../../components/OverflowMenu';
 import { PageHeader } from '../../../components/PageHeader';
 import { QueryPagination } from '../../../components/QueryPagination';
 import { StatusBadge } from '../../../components/StatusBadge';
+import { EXPLORE_ALL_SLUG, getCategoryLabel } from '../../../features/categories/utils';
 import { ProductStatusActions } from '../../../features/products/ProductStatusActions';
-import { fetchProductPage, fetchProductStats } from '../../../lib/admin-data';
-import { formatCurrency } from '../../../lib/admin-api';
-import { clampLimit, clampPage, formatFullDateTime } from '../../../lib/format';
+import { ClearExpiredTopPicksButton } from '../../../features/products/TopPickActions';
+import { fetchCategories, fetchProductPage } from '../../../lib/admin-data';
+import { buildSearchParams, formatCurrency, type AdminCategory } from '../../../lib/admin-api';
+import { EMPTY_VALUE, clampLimit, clampPage, escapeRegex, formatShortDate, isValidObjectId } from '../../../lib/format';
 
 type ProductsPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const getProductRowTone = (status: string) => {
-  const normalized = status.toLowerCase();
+// Pending first: it is the status that needs an admin.
+const STATUS_TABS = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+  { value: 'out_of_stock', label: 'Out of stock' },
+  { value: 'draft', label: 'Draft' },
+] as const;
 
-  if (normalized === 'active') return 'success' as const;
-  if (normalized === 'pending') return 'warning' as const;
-  if (normalized === 'inactive') return 'danger' as const;
+const SORTS = {
+  newest: { label: 'Newest', sortBy: 'createdAt', sortOrder: 'desc' },
+  oldest: { label: 'Oldest', sortBy: 'createdAt', sortOrder: 'asc' },
+  price_desc: { label: 'Price: high to low', sortBy: 'price', sortOrder: 'desc' },
+  price_asc: { label: 'Price: low to high', sortBy: 'price', sortOrder: 'asc' },
+  stock_asc: { label: 'Stock: low to high', sortBy: 'totalStock', sortOrder: 'asc' },
+  name_asc: { label: 'Name: A to Z', sortBy: 'name', sortOrder: 'asc' },
+} as const;
 
-  return 'neutral' as const;
-};
+type SortKey = keyof typeof SORTS;
+
+const isSortKey = (value: string): value is SortKey => Object.hasOwn(SORTS, value);
+
+const readParam = (value: string | string[] | undefined) => (typeof value === 'string' ? value.trim() : '');
 
 const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
-  const resolvedSearchParams = (await searchParams) ?? {};
-  const page = clampPage(typeof resolvedSearchParams.page === 'string' ? resolvedSearchParams.page : '1');
-  const limit = clampLimit(typeof resolvedSearchParams.limit === 'string' ? resolvedSearchParams.limit : '20');
-  const status = typeof resolvedSearchParams.status === 'string' ? resolvedSearchParams.status : '';
-  const category =
-    typeof resolvedSearchParams.category === 'string' ? resolvedSearchParams.category : '';
-  const search = typeof resolvedSearchParams.search === 'string' ? resolvedSearchParams.search : '';
+  const params = (await searchParams) ?? {};
+  const page = clampPage(readParam(params.page) || '1');
+  const limit = clampLimit(readParam(params.limit) || '20');
+  const statusParam = readParam(params.status);
+  const status = STATUS_TABS.some((tab) => tab.value === statusParam) ? statusParam : '';
+  const category = readParam(params.category).slice(0, 100);
+  const search = readParam(params.search).slice(0, 100);
+  const sortParam = readParam(params.sort);
+  const sort: SortKey = isSortKey(sortParam) ? sortParam : 'newest';
+  const sellerParam = readParam(params.sellerId);
+  // A non-ObjectId sellerId makes the upstream query fail, so ignore it.
+  const sellerId = isValidObjectId(sellerParam) ? sellerParam : '';
 
-  const [products, stats] = await Promise.all([
+  const [productsResult, categoriesResult] = await Promise.allSettled([
     fetchProductPage({
       page,
       limit,
-      ...(status ? { status } : {}),
-      ...(category ? { category } : {}),
-      ...(search ? { search } : {}),
+      status,
+      category,
+      sellerId,
+      search: search ? escapeRegex(search) : '',
+      sortBy: SORTS[sort].sortBy,
+      sortOrder: SORTS[sort].sortOrder,
     }),
-    fetchProductStats(),
+    fetchCategories(),
   ]);
+  const categories: AdminCategory[] = categoriesResult.status === 'fulfilled' ? categoriesResult.value : [];
 
-  const queryParams: Record<string, string> = {};
-  if (status) queryParams.status = status;
-  if (category) queryParams.category = category;
-  if (search) queryParams.search = search;
-  if (limit) queryParams.limit = String(limit);
+  // Everything except status and page, so a status tab keeps the other filters.
+  const baseQuery = {
+    search,
+    category,
+    sellerId,
+    sort: sort === 'newest' ? '' : sort,
+    limit: limit === 20 ? '' : limit,
+  };
+  const hrefFor = (query: Record<string, string | number>) => {
+    const qs = buildSearchParams(query);
+    return qs ? `/products?${qs}` : '/products';
+  };
+  const queryParams = Object.fromEntries(
+    Object.entries({ ...baseQuery, status }).filter(([, value]) => value !== '').map(([key, value]) => [key, String(value)]),
+  );
+  const hasFilters = Boolean(status || search || category || sellerId);
+
+  const header = <PageHeader title="Products" actions={<ClearExpiredTopPicksButton />} />;
+
+  if (productsResult.status === 'rejected') {
+    return (
+      <>
+        {header}
+        <p role="alert" className="card-shell card-padding text-sm text-secondary">
+          Couldn&apos;t load products.{' '}
+          <a href={hrefFor({ ...baseQuery, status, page: page > 1 ? page : '' })} className="link">
+            Retry
+          </a>
+        </p>
+      </>
+    );
+  }
+
+  const products = productsResult.value;
+  const totalCount = Object.values(products.counts).reduce((sum, count) => sum + count, 0);
+  const categoryKnown = categories.some((item) => item.slug === category);
+  const sellerLabel = sellerId
+    ? products.items[0]?.sellerBusinessName || products.items[0]?.sellerName || 'Seller'
+    : '';
 
   return (
-    <section className="space-y-5">
-      <PageHeader
-        eyebrow="Products"
-        title="Products"
-        description="Review and manage product listings."
-        tone="catalog"
-        actions={
-          <Link href="/products?status=active" className="btn-primary px-4">
-            View active catalog
-          </Link>
-        }
-        insight={
-          <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta tone-operations">Active products</div>
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
-                  {stats.activeProducts}
-                </div>
-                <div className="mt-2 text-sm text-secondary">
-                  products are live
-                </div>
-              </div>
-              <span className="command-badge">{stats.draftProducts} draft</span>
-            </div>
-          </div>
-        }
-      />
-
-      <MetricStrip
-        items={[
-          {
-            label: 'Total products',
-            value: stats.totalProducts || products.pagination.total,
-            helper: `${products.pagination.total} in current result set`,
-            tone: 'brand',
-          },
-          {
-            label: 'Active',
-            value: stats.activeProducts,
-            helper: 'Live in catalog',
-            tone: 'positive',
-          },
-          {
-            label: 'Draft',
-            value: stats.draftProducts,
-            helper: 'Awaiting final review',
-            tone: 'neutral',
-          },
-          {
-            label: 'Inactive',
-            value: stats.inactiveProducts,
-            helper: 'Removed from active circulation',
-            tone: 'warning',
-          },
-        ]}
-      />
+    <>
+      {header}
 
       <FilterToolbar
         action="/products"
-        tone="catalog"
         resetHref="/products"
-        submitLabel="Apply"
-        hiddenFields={<input type="hidden" name="limit" value={limit} />}
-        resultCount={`${products.pagination.total} matching products`}
+        hiddenFields={
+          <>
+            {status ? <input type="hidden" name="status" value={status} /> : null}
+            {sellerId ? <input type="hidden" name="sellerId" value={sellerId} /> : null}
+            {limit !== 20 ? <input type="hidden" name="limit" value={limit} /> : null}
+          </>
+        }
         search={
-          <input
-            type="search"
-            name="search"
-            defaultValue={search}
-            placeholder="Search product name or SKU"
-            className="input-base w-full"
-          />
+          <>
+            <label htmlFor="product-search" className="field-label">
+              Search
+            </label>
+            <input
+              id="product-search"
+              type="search"
+              name="search"
+              defaultValue={search}
+              maxLength={100}
+              placeholder="Name or SKU"
+              className="input-base w-full"
+            />
+          </>
         }
         primaryFilters={
-          <select name="status" defaultValue={status} className="select-base min-w-[180px]">
-            <option value="">All statuses</option>
-            <option value="active">Active</option>
-            <option value="draft">Draft</option>
-            <option value="inactive">Inactive</option>
-            <option value="pending">Pending</option>
-          </select>
-        }
-        secondaryFilters={
-          <input
-            type="text"
-            name="category"
-            defaultValue={category}
-            placeholder="Category slug"
-            className="input-base w-full"
-          />
+          <>
+            <div>
+              <label htmlFor="product-category" className="field-label">
+                Category
+              </label>
+              <select id="product-category" name="category" defaultValue={category} className="select-base sm:w-48">
+                <option value="">All</option>
+                {category && !categoryKnown ? <option value={category}>{category}</option> : null}
+                {categories.filter((item) => item.slug !== EXPLORE_ALL_SLUG).map((item) => (
+                  <option key={item.id} value={item.slug}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="product-sort" className="field-label">
+                Sort
+              </label>
+              <select id="product-sort" name="sort" defaultValue={sort} className="select-base sm:w-48">
+                {Object.entries(SORTS).map(([value, option]) => (
+                  <option key={value} value={value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
         }
         quickFilters={
           <>
-            <Link href="/products?status=active" className={status === 'active' ? 'filter-chip-active' : 'filter-chip'}>
-              Active
+            <Link
+              href={hrefFor(baseQuery)}
+              className={status ? 'filter-chip' : 'filter-chip-active'}
+              aria-current={status ? undefined : 'page'}
+            >
+              All <span className="tabular-nums">{totalCount}</span>
             </Link>
-            <Link href="/products?status=pending" className={status === 'pending' ? 'filter-chip-active' : 'filter-chip'}>
-              Pending
-            </Link>
-            <Link href="/products?status=inactive" className={status === 'inactive' ? 'filter-chip-active' : 'filter-chip'}>
-              Inactive
-            </Link>
-            <Link href="/products" className={!status && !category && !search ? 'filter-chip-active' : 'filter-chip'}>
-              All catalog
-            </Link>
-          </>
-        }
-        activeFilters={
-          <>
-            {status ? <span className="filter-chip-active">Status: {status}</span> : null}
-            {category ? <span className="filter-chip">Category: {category}</span> : null}
-            {search ? <span className="filter-chip">Search: {search}</span> : null}
+            {STATUS_TABS.map((tab) => (
+              <Link
+                key={tab.value}
+                href={hrefFor({ ...baseQuery, status: tab.value })}
+                className={status === tab.value ? 'filter-chip-active' : 'filter-chip'}
+                aria-current={status === tab.value ? 'page' : undefined}
+              >
+                {tab.label} <span className="tabular-nums">{products.counts[tab.value] ?? 0}</span>
+              </Link>
+            ))}
+            {sellerId ? (
+              <Link
+                href={hrefFor({ ...baseQuery, sellerId: '', status })}
+                className="filter-chip-active"
+                aria-label={`Remove seller filter: ${sellerLabel}`}
+              >
+                {sellerLabel} <span aria-hidden="true">×</span>
+              </Link>
+            ) : null}
           </>
         }
       />
@@ -174,27 +205,17 @@ const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
       <DataTable
         data={products.items}
         getRowKey={(item) => item.id}
-        title="Product inventory"
-        description={`${products.pagination.total} products`}
-        tone="catalog"
-        resultCount={`Page ${products.pagination.page} of ${products.pagination.totalPages}`}
-        density="compact"
-        stickyLastColumn
-        rowTone={(item) => getProductRowTone(item.status)}
-        secondaryContent={(item) => (
-          <div className="table-secondary-row grid gap-2 text-sm text-secondary md:grid-cols-4">
-            <span>{[item.category, item.subCategory].filter(Boolean).join(' • ') || 'No category'}</span>
-            <span>Stock {item.totalStock}</span>
-            <span>Likes {item.likeCount} • Views {item.viewCount}</span>
-            <span>
-              {item.discountedPrice ? `Discounted ${formatCurrency(item.discountedPrice)}` : 'No discount'}
-            </span>
-          </div>
-        )}
+        resultCount={`${products.pagination.total} ${products.pagination.total === 1 ? 'product' : 'products'}`}
         emptyState={
           <EmptyState
-            title="No products found"
-            description="No products match your filters."
+            title={hasFilters ? 'No products match these filters' : 'No products'}
+            action={
+              hasFilters ? (
+                <Link href="/products" className="btn-ghost">
+                  Clear filters
+                </Link>
+              ) : undefined
+            }
           />
         }
         footer={
@@ -210,62 +231,101 @@ const ProductsPage = async ({ searchParams }: ProductsPageProps) => {
           {
             key: 'product',
             header: 'Product',
-            className: 'min-w-[280px]',
-            priority: 'primary',
+            className: 'min-w-[240px]',
             render: (item) => (
-              <div>
-                <div className="font-semibold text-primary">{item.name}</div>
-                <div className="mt-1 text-xs text-secondary">{item.sellerName || 'Unknown seller'}</div>
+              <div className="flex items-center gap-3">
+                {item.images[0]?.url ? (
+                  <img
+                    src={item.images[0].url}
+                    alt=""
+                    loading="lazy"
+                    className="h-10 w-10 shrink-0 rounded border border-border object-cover"
+                  />
+                ) : (
+                  <div className="h-10 w-10 shrink-0 rounded border border-border bg-subtle" aria-hidden="true" />
+                )}
+                <div className="min-w-0">
+                  <Link href={`/products/${item.id}`} className="link">
+                    {item.name}
+                  </Link>
+                  {item.sku ? <div className="text-xs text-muted">{item.sku}</div> : null}
+                </div>
               </div>
             ),
           },
           {
-            key: 'pricing',
+            key: 'seller',
+            header: 'Seller',
+            priority: 'tertiary',
+            render: (item) =>
+              item.sellerId ? (
+                <Link href={`/sellers/${item.sellerId}`} className="link">
+                  {item.sellerBusinessName || item.sellerName}
+                </Link>
+              ) : (
+                EMPTY_VALUE
+              ),
+          },
+          {
+            key: 'category',
+            header: 'Category',
+            priority: 'tertiary',
+            render: (item) => getCategoryLabel(categories, item.category, item.subCategory),
+          },
+          {
+            key: 'price',
             header: 'Price',
-            className: 'min-w-[130px]',
             priority: 'secondary',
-            render: (item) => <span className="text-sm text-primary">{formatCurrency(item.price)}</span>,
+            className: 'text-right',
+            headerClassName: 'text-right',
+            render: (item) =>
+              item.discountedPrice !== null && item.discountedPrice < item.price ? (
+                <div>
+                  <div>{formatCurrency(item.discountedPrice)}</div>
+                  <div className="text-xs text-muted line-through">{formatCurrency(item.price)}</div>
+                </div>
+              ) : (
+                formatCurrency(item.price)
+              ),
+          },
+          {
+            key: 'stock',
+            header: 'Stock',
+            priority: 'secondary',
+            className: 'text-right',
+            headerClassName: 'text-right',
+            render: (item) => item.totalStock,
           },
           {
             key: 'status',
             header: 'Status',
-            className: 'min-w-[120px]',
-            priority: 'secondary',
             render: (item) => <StatusBadge status={item.status} />,
           },
           {
-            key: 'updated',
-            header: 'Updated',
-            className: 'min-w-[180px]',
+            key: 'created',
+            header: 'Created',
             priority: 'tertiary',
-            render: (item) => (
-              <span className="text-sm text-secondary">
-                {item.updatedAt ? formatFullDateTime(item.updatedAt) : 'Unknown'}
-              </span>
-            ),
+            className: 'whitespace-nowrap',
+            render: (item) => formatShortDate(item.createdAt),
           },
           {
             key: 'actions',
-            header: 'Action',
-            className: 'min-w-[170px]',
+            header: 'Actions',
             priority: 'action',
             render: (item) => (
-              <div className="flex items-center justify-end gap-2">
-                <Link href={`/products/${item.id}`} className="btn-ghost px-3 text-xs">
-                  Inspect
-                </Link>
-                <OverflowMenu>
-                  <Link href={`/products/${item.id}`} className="menu-action">
-                    Open product record
-                  </Link>
-                  <ProductStatusActions product={item} layout="menu" />
-                </OverflowMenu>
+              <div className="flex justify-end">
+                <ProductStatusActions
+                  productId={item.id}
+                  productName={item.name}
+                  status={item.status}
+                  variant="row"
+                />
               </div>
             ),
           },
         ]}
       />
-    </section>
+    </>
   );
 };
 

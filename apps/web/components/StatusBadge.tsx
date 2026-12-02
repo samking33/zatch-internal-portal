@@ -1,111 +1,67 @@
 import { getStatusLabel } from '../lib/admin-api';
+import { EMPTY_VALUE } from '../lib/format';
 
-const statusToneMap: Record<string, { quiet: string; emphasis: string; dot: string }> = {
-  pending: {
-    quiet: 'border-amber-200 bg-amber-50/90 text-amber-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-warning)] text-white',
-    dot: 'bg-[color:var(--metric-warning)]',
-  },
-  approved: {
-    quiet: 'border-emerald-200 bg-emerald-50/90 text-emerald-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-positive)] text-white',
-    dot: 'bg-[color:var(--metric-positive)]',
-  },
-  active: {
-    quiet: 'border-emerald-200 bg-emerald-50/90 text-emerald-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-positive)] text-white',
-    dot: 'bg-[color:var(--metric-positive)]',
-  },
-  delivered: {
-    quiet: 'border-emerald-200 bg-emerald-50/90 text-emerald-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-positive)] text-white',
-    dot: 'bg-[color:var(--metric-positive)]',
-  },
-  paid: {
-    quiet: 'border-emerald-200 bg-emerald-50/90 text-emerald-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-positive)] text-white',
-    dot: 'bg-[color:var(--metric-positive)]',
-  },
-  processing: {
-    quiet: 'border-blue-200 bg-blue-50/90 text-blue-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-brand)] text-white',
-    dot: 'bg-[color:var(--metric-brand)]',
-  },
-  confirmed: {
-    quiet: 'border-blue-200 bg-blue-50/90 text-blue-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-brand)] text-white',
-    dot: 'bg-[color:var(--metric-brand)]',
-  },
-  shipped: {
-    quiet: 'border-blue-200 bg-blue-50/90 text-blue-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-brand)] text-white',
-    dot: 'bg-[color:var(--metric-brand)]',
-  },
-  rejected: {
-    quiet: 'border-red-200 bg-red-50/90 text-red-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-danger)] text-white',
-    dot: 'bg-[color:var(--metric-danger)]',
-  },
-  inactive: {
-    quiet: 'border-slate-200 bg-slate-100/90 text-slate-700',
-    emphasis: 'border-transparent bg-slate-700 text-white',
-    dot: 'bg-slate-500',
-  },
-  draft: {
-    quiet: 'border-slate-200 bg-slate-100/90 text-slate-700',
-    emphasis: 'border-transparent bg-slate-700 text-white',
-    dot: 'bg-slate-500',
-  },
-  hold: {
-    quiet: 'border-orange-200 bg-orange-50/90 text-orange-900',
-    emphasis: 'border-transparent bg-orange-600 text-white',
-    dot: 'bg-orange-500',
-  },
-  failed: {
-    quiet: 'border-red-200 bg-red-50/90 text-red-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-danger)] text-white',
-    dot: 'bg-[color:var(--metric-danger)]',
-  },
-  cancelled: {
-    quiet: 'border-red-200 bg-red-50/90 text-red-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-danger)] text-white',
-    dot: 'bg-[color:var(--metric-danger)]',
-  },
-  refunded: {
-    quiet: 'border-indigo-200 bg-indigo-50/90 text-indigo-900',
-    emphasis: 'border-transparent bg-[var(--tone-administration)] text-white',
-    dot: 'bg-[var(--tone-administration)]',
-  },
-  cleared: {
-    quiet: 'border-emerald-200 bg-emerald-50/90 text-emerald-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-positive)] text-white',
-    dot: 'bg-[color:var(--metric-positive)]',
-  },
-  uncleared: {
-    quiet: 'border-amber-200 bg-amber-50/90 text-amber-900',
-    emphasis: 'border-transparent bg-[color:var(--metric-warning)] text-white',
-    dot: 'bg-[color:var(--metric-warning)]',
-  },
+type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+
+// Every status the backend returns (seller, account, product, order, payment, refund,
+// shipment, payout, ad, cleared), keyed by its lowercase API value.
+const statusMap: Record<string, { label: string; tone: StatusTone }> = {
+  // Seller / account
+  buyer: { label: 'Buyer', tone: 'neutral' },
+  pending: { label: 'Pending', tone: 'warning' },
+  approved: { label: 'Approved', tone: 'success' },
+  rejected: { label: 'Rejected', tone: 'danger' },
+  active: { label: 'Active', tone: 'success' },
+  inactive: { label: 'Inactive', tone: 'neutral' },
+  suspended: { label: 'Suspended', tone: 'danger' },
+  enabled: { label: 'Enabled', tone: 'success' },
+  disabled: { label: 'Disabled', tone: 'neutral' },
+  // Product
+  draft: { label: 'Draft', tone: 'neutral' },
+  out_of_stock: { label: 'Out of stock', tone: 'warning' },
+  // Order / shipment
+  confirmed: { label: 'Confirmed', tone: 'info' },
+  processing: { label: 'Processing', tone: 'info' },
+  ready_to_ship: { label: 'Ready to ship', tone: 'info' },
+  shipped: { label: 'Shipped', tone: 'info' },
+  out_for_delivery: { label: 'Out for delivery', tone: 'info' },
+  delivered: { label: 'Delivered', tone: 'success' },
+  cancelled: { label: 'Cancelled', tone: 'danger' },
+  returned: { label: 'Returned', tone: 'neutral' },
+  refunded: { label: 'Refunded', tone: 'neutral' },
+  // Payment / refund / payout
+  paid: { label: 'Paid', tone: 'success' },
+  failed: { label: 'Failed', tone: 'danger' },
+  processed: { label: 'Processed', tone: 'success' },
+  needs_review: { label: 'Needs review', tone: 'warning' },
+  hold: { label: 'On hold', tone: 'warning' },
+  // Ads
+  live: { label: 'Live', tone: 'success' },
+  scheduled: { label: 'Scheduled', tone: 'info' },
+  expired: { label: 'Expired', tone: 'neutral' },
+  // Seller orders
+  cleared: { label: 'Cleared', tone: 'success' },
+  uncleared: { label: 'Not cleared', tone: 'warning' },
 };
 
-export const StatusBadge = ({
-  status,
-  variant = 'quiet',
-}: {
-  status: string;
-  variant?: 'quiet' | 'emphasis';
-}) => {
-  const normalized = status.trim().toLowerCase() || 'unknown';
-  const tone = statusToneMap[normalized] ?? {
-    quiet: 'border-slate-200 bg-slate-100/90 text-slate-700',
-    emphasis: 'border-transparent bg-slate-700 text-white',
-    dot: 'bg-slate-500',
-  };
+const toneClass: Record<StatusTone, string> = {
+  success: 'border-[color:var(--success-border)] bg-[var(--success-bg)] text-[color:var(--success-text)]',
+  warning: 'border-[color:var(--warning-border)] bg-[var(--warning-bg)] text-[color:var(--warning-text)]',
+  danger: 'border-[color:var(--danger-border)] bg-[var(--danger-bg)] text-[color:var(--danger-text)]',
+  info: 'border-[color:var(--info-border)] bg-[var(--info-bg)] text-[color:var(--info-text)]',
+  neutral: 'border-[color:var(--neutral-border)] bg-[var(--neutral-bg)] text-[color:var(--neutral-text)]',
+};
 
-  return (
-    <span className={`status-pill ${variant === 'emphasis' ? tone.emphasis : tone.quiet}`}>
-      <span className={`h-2 w-2 rounded-full ${variant === 'emphasis' ? 'bg-white/80' : tone.dot}`} />
-      {getStatusLabel(normalized)}
-    </span>
-  );
+const normalize = (status: string) => status.trim().toLowerCase().replace(/[\s-]+/g, '_');
+
+/** Human label for any backend status value. Use it for filter options too, so labels match badges. */
+export const formatStatus = (status: string): string => {
+  const key = normalize(status);
+  return statusMap[key]?.label ?? (key ? getStatusLabel(key) : EMPTY_VALUE);
+};
+
+export const StatusBadge = ({ status }: { status: string }) => {
+  const tone = statusMap[normalize(status)]?.tone ?? 'neutral';
+
+  return <span className={`status-pill ${toneClass[tone]}`}>{formatStatus(status)}</span>;
 };

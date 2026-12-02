@@ -4,250 +4,207 @@ import { DataTable } from '../../../../components/DataTable';
 import { EmptyState } from '../../../../components/EmptyState';
 import { MetricStrip } from '../../../../components/MetricStrip';
 import { PageHeader } from '../../../../components/PageHeader';
-import { StatusBadge } from '../../../../components/StatusBadge';
+import { SellerName } from '../../../../components/SellerName';
+import { StatusBadge, formatStatus } from '../../../../components/StatusBadge';
+import { ORDER_STATUSES, type SearchParams, readEnum } from '../../../../features/orders/filters';
 import { fetchOrderStats } from '../../../../lib/admin-data';
-import { formatCurrency } from '../../../../lib/admin-api';
+import { ORDER_SOURCES, type OrderConversion, type OrderSource, formatCurrency } from '../../../../lib/admin-api';
+import { EMPTY_VALUE } from '../../../../lib/format';
 
 type OrderInsightsPageProps = {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<SearchParams>;
 };
 
-type TimeRange = 'today' | 'month' | 'year';
+const TIME_RANGES = ['today', 'week', 'month', 'year'] as const;
 
-type StatusBreakdownRow = {
-  status: string;
-  count: number;
+const RANGE_LABELS: Record<(typeof TIME_RANGES)[number], string> = {
+  today: 'Today',
+  week: 'Last 7 days',
+  month: 'This month',
+  year: 'This year',
 };
 
-const timeRanges: TimeRange[] = ['today', 'month', 'year'];
-const getStatusBreakdown = (value: Record<string, number>): StatusBreakdownRow[] =>
-  Object.entries(value)
-    .map(([status, count]) => ({
-      status,
-      count,
-    }))
-    .sort((left, right) => right.count - left.count);
+const formatCount = (value: number) => value.toLocaleString('en-IN');
+
+// Conversion rate and its base, for the sources the backend can measure.
+const conversionFor = (source: OrderSource, conversion: OrderConversion): { rate: number | null; base: string } | null => {
+  switch (source) {
+    case 'live':
+      return { rate: conversion.live.rate, base: `${formatCount(conversion.live.viewers)} viewers` };
+    case 'reel':
+      return { rate: conversion.reel.rate, base: `${formatCount(conversion.reel.views)} views` };
+    case 'bargain':
+      return { rate: conversion.bargain.rate, base: `${formatCount(conversion.bargain.initiated)} bargains` };
+    default:
+      return null;
+  }
+};
 
 const OrderInsightsPage = async ({ searchParams }: OrderInsightsPageProps) => {
-  const resolvedSearchParams = (await searchParams) ?? {};
-  const requestedTimeRange = typeof resolvedSearchParams.timeRange === 'string' ? resolvedSearchParams.timeRange : 'month';
-  const activeTimeRange: TimeRange = timeRanges.includes(requestedTimeRange as TimeRange)
-    ? (requestedTimeRange as TimeRange)
-    : 'month';
+  const params = (await searchParams) ?? {};
+  // Same default as the backend.
+  const timeRange = readEnum(params, 'timeRange', TIME_RANGES) || 'week';
 
-  const [todayStatsPayload, monthStatsPayload, yearStatsPayload] = await Promise.all([
-    fetchOrderStats({ timeRange: 'today' }),
-    fetchOrderStats({ timeRange: 'month' }),
-    fetchOrderStats({ timeRange: 'year' }),
-  ]);
+  const stats = await fetchOrderStats({ timeRange }).catch(() => null);
 
-  const statsByRange = {
-    today: todayStatsPayload,
-    month: monthStatsPayload,
-    year: yearStatsPayload,
-  };
+  if (!stats) {
+    return (
+      <>
+        <PageHeader title="Insights" />
+        <div className="card-shell card-padding flex flex-wrap items-center justify-between gap-3">
+          <p role="alert" className="text-sm text-primary">
+            Couldn&apos;t load insights.
+          </p>
+          <Link href={`/orders/insights?timeRange=${timeRange}`} className="btn-ghost">
+            Retry
+          </Link>
+        </div>
+      </>
+    );
+  }
 
-  const selectedStats = statsByRange[activeTimeRange];
-  const selectedTopSellers = selectedStats.topSellers;
-  const selectedStatusBreakdown = getStatusBreakdown(selectedStats.statusBreakdown);
-  const selectedOrderTotal = selectedStats.totalOrders;
-
-  const rangeLabelMap: Record<TimeRange, string> = {
-    today: 'Today',
-    month: 'This Month',
-    year: 'This Year',
-  };
+  const sourceRows = ORDER_SOURCES.map((source) => ({
+    source,
+    ...stats.bySource[source],
+    conversion: conversionFor(source, stats.conversion),
+  }));
+  const statusRows = ORDER_STATUSES.map((status) => ({ status, count: stats.statusBreakdown[status] ?? 0 })).filter(
+    (row) => row.count > 0,
+  );
 
   return (
-    <section className="space-y-5">
-      <PageHeader
-        eyebrow="Orders"
-        title="Order Insights"
-        description="Order stats by time period."
-        tone="fulfillment"
-        legend={
-          <>
-            {timeRanges.map((range) => (
-              <Link
-                key={range}
-                href={`/orders/insights?timeRange=${range}`}
-                className={activeTimeRange === range ? 'filter-chip-active' : 'filter-chip'}
-              >
-                {rangeLabelMap[range]}
-              </Link>
-            ))}
-          </>
-        }
-        actions={
-          <>
-            <Link href="/orders" className="btn-ghost px-4">
-              All orders
-            </Link>
-            <Link href="/orders?status=pending" className="btn-primary px-4">
-              Review pending orders
-            </Link>
-          </>
-        }
-        insight={
-          <div className="action-band w-full min-w-[280px]">
-            <div className="chart-meta text-[color:var(--metric-brand)]">{rangeLabelMap[activeTimeRange]}</div>
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <div className="text-3xl font-semibold tracking-[-0.04em] text-primary">
-                  {selectedOrderTotal}
-                </div>
-                <div className="mt-2 text-sm text-secondary">
-                  orders reported for the selected order stats window
-                </div>
-              </div>
-              <span className="command-badge">{selectedStats.totalRevenueFormatted}</span>
-            </div>
-          </div>
-        }
-      />
+    <>
+      <PageHeader title="Insights" />
 
-      <MetricStrip
-        items={timeRanges.map((range) => {
-          return {
-            label: rangeLabelMap[range],
-            value: statsByRange[range].totalOrders,
-            helper: statsByRange[range].totalRevenueFormatted,
-            tone: activeTimeRange === range ? 'brand' : 'neutral',
-          };
-        })}
-      />
+      <nav aria-label="Time range" className="flex flex-wrap gap-2">
+        {TIME_RANGES.map((range) => (
+          <Link
+            key={range}
+            href={`/orders/insights?timeRange=${range}`}
+            aria-current={timeRange === range ? 'page' : undefined}
+            className={timeRange === range ? 'filter-chip-active' : 'filter-chip'}
+          >
+            {RANGE_LABELS[range]}
+          </Link>
+        ))}
+      </nav>
 
       <MetricStrip
         items={[
+          { label: 'Orders', value: stats.totalOrders },
+          { label: 'Revenue', value: formatCurrency(stats.totalRevenue) },
+          { label: 'Paid revenue', value: formatCurrency(stats.paidRevenue) },
+          { label: 'Paid revenue, all time', value: formatCurrency(stats.allTimeTotalRevenue) },
+        ]}
+      />
+
+      <DataTable
+        title="By source"
+        data={sourceRows}
+        getRowKey={(row) => row.source}
+        columns={[
           {
-            label: 'Selected revenue',
-            value: selectedStats.totalRevenueFormatted,
-            helper: `${rangeLabelMap[activeTimeRange]} gross order value`,
-            tone: 'brand',
+            key: 'source',
+            header: 'Source',
+            render: (row) => (
+              <Link href={`/orders?source=${row.source}`} className="link">
+                {formatStatus(row.source)}
+              </Link>
+            ),
+          },
+          { key: 'orders', header: 'Orders', className: 'tabular-nums', render: (row) => row.orders },
+          {
+            key: 'revenue',
+            header: 'Revenue',
+            priority: 'secondary',
+            className: 'whitespace-nowrap text-right tabular-nums',
+            headerClassName: 'text-right',
+            render: (row) => formatCurrency(row.revenue),
           },
           {
-            label: 'Paid revenue',
-            value: selectedStats.paidRevenueFormatted,
-            helper: 'Paid revenue inside this stats window',
-            tone: 'positive',
+            key: 'paid',
+            header: 'Paid revenue',
+            className: 'whitespace-nowrap text-right tabular-nums',
+            headerClassName: 'text-right',
+            render: (row) => formatCurrency(row.paidRevenue),
           },
           {
-            label: 'All-time revenue',
-            value: selectedStats.allTimeTotalRevenueFormatted,
-            helper: 'Overall revenue reported by the API',
-            tone: 'neutral',
-          },
-          {
-            label: 'Tracked statuses',
-            value: selectedStatusBreakdown.length,
-            helper: 'Distinct order states in the breakdown',
-            tone: 'warning',
+            key: 'conversion',
+            header: 'Conversion',
+            priority: 'secondary',
+            className: 'whitespace-nowrap text-right tabular-nums',
+            headerClassName: 'text-right',
+            render: (row) =>
+              row.conversion && row.conversion.rate !== null ? (
+                <>
+                  {row.conversion.rate}%<span className="block text-xs text-secondary">of {row.conversion.base}</span>
+                </>
+              ) : (
+                EMPTY_VALUE
+              ),
           },
         ]}
       />
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+      <div className="grid gap-4 lg:grid-cols-2">
         <DataTable
-          data={selectedStatusBreakdown}
-          getRowKey={(item) => item.status}
-          title="Status breakdown"
-          description={`Order status breakdown — ${rangeLabelMap[activeTimeRange].toLowerCase()}.`}
-          tone="fulfillment"
-          density="compact"
-          emptyState={
-            <EmptyState
-              title="No status data returned"
-              description="No status breakdown available for this period."
-            />
-          }
+          title="Top sellers, all time"
+          data={stats.topSellers}
+          getRowKey={(seller) => seller.id || seller.username}
+          emptyState={<EmptyState title="No paid orders" />}
           columns={[
             {
-              key: 'status',
-              header: 'Status',
-              className: 'min-w-[180px]',
-              priority: 'primary',
-              render: (item) => <StatusBadge status={item.status} />,
-            },
-            {
-              key: 'count',
-              header: 'Orders',
-              className: 'min-w-[120px]',
-              priority: 'secondary',
-              render: (item) => <span className="font-semibold text-primary">{item.count}</span>,
-            },
-            {
-              key: 'action',
-              header: 'Action',
-              className: 'min-w-[150px]',
-              priority: 'action',
-              render: (item) => (
-                <div className="flex justify-end">
-                  <Link href={`/orders?status=${item.status}`} className="btn-ghost px-3 text-xs">
-                    View orders
-                  </Link>
-                </div>
+              key: 'seller',
+              header: 'Seller',
+              render: (seller) => (
+                <SellerName id={seller.id} businessName={seller.businessName} username={seller.username} />
               ),
+            },
+            {
+              key: 'orders',
+              header: 'Paid orders',
+              className: 'tabular-nums',
+              render: (seller) =>
+                seller.id ? (
+                  <Link href={`/orders?sellerId=${seller.id}`} className="link">
+                    {seller.orderCount}
+                  </Link>
+                ) : (
+                  seller.orderCount
+                ),
+            },
+            {
+              key: 'revenue',
+              header: 'Revenue',
+              className: 'whitespace-nowrap text-right tabular-nums',
+              headerClassName: 'text-right',
+              render: (seller) => formatCurrency(seller.totalRevenue),
             },
           ]}
         />
 
         <DataTable
-          data={selectedTopSellers}
-          getRowKey={(item) => item.id || item.username}
-          title="Top sellers"
-          description={`Top sellers by revenue — ${rangeLabelMap[activeTimeRange].toLowerCase()}.`}
-          tone="fulfillment"
-          density="compact"
-          emptyState={
-            <EmptyState
-              title="No seller performance returned"
-              description="No top seller data available for this period."
-            />
-          }
+          title="Status, all time"
+          data={statusRows}
+          getRowKey={(row) => row.status}
+          emptyState={<EmptyState title="No orders" />}
           columns={[
+            { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
             {
-              key: 'seller',
-              header: 'Seller',
-              className: 'min-w-[220px]',
-              priority: 'primary',
-              render: (item) => (
-                <div>
-                  <div className="font-semibold text-primary">{item.username}</div>
-                  <div className="mt-1 text-xs text-secondary">{item.businessName}</div>
-                </div>
-              ),
-            },
-            {
-              key: 'orders',
+              key: 'count',
               header: 'Orders',
-              className: 'min-w-[120px]',
-              priority: 'secondary',
-              render: (item) => <span className="text-sm text-primary">{item.orderCount}</span>,
-            },
-            {
-              key: 'revenue',
-              header: 'Revenue',
-              className: 'min-w-[140px]',
-              priority: 'secondary',
-              render: (item) => <span className="text-sm text-primary">{formatCurrency(item.totalRevenue)}</span>,
-            },
-            {
-              key: 'action',
-              header: 'Action',
-              className: 'min-w-[150px]',
-              priority: 'action',
-              render: (item) => (
-                <div className="flex justify-end">
-                  <Link href={`/orders?sellerId=${item.id}`} className="btn-ghost px-3 text-xs">
-                    View seller orders
-                  </Link>
-                </div>
+              className: 'text-right tabular-nums',
+              headerClassName: 'text-right',
+              render: (row) => (
+                <Link href={`/orders?status=${row.status}`} className="link">
+                  {row.count}
+                </Link>
               ),
             },
           ]}
         />
       </div>
-    </section>
+    </>
   );
 };
 

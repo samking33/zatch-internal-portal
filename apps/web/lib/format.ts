@@ -1,7 +1,20 @@
 import { formatDateInIst, formatDateTimeInIst } from '@zatch/shared';
 
-export const formatRelativeTime = (value: Date | string): string => {
+type DateInput = Date | string | null | undefined;
+
+/** Shown for any missing or invalid value. */
+export const EMPTY_VALUE = '—';
+
+const toValidDate = (value: DateInput): Date | null => {
+  if (!value) return null;
   const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+export const formatRelativeTime = (value: DateInput): string => {
+  const date = toValidDate(value);
+  if (!date) return EMPTY_VALUE;
+
   const diffMs = date.getTime() - Date.now();
   const diffMinutes = Math.round(diffMs / (1000 * 60));
   const formatter = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -24,17 +37,15 @@ export const formatRelativeTime = (value: Date | string): string => {
   return formatter.format(diffMonths, 'month');
 };
 
-export const formatShortDate = (value: Date | string): string => formatDateInIst(value);
+export const formatShortDate = (value: DateInput): string => {
+  const date = toValidDate(value);
+  return date ? formatDateInIst(date) : EMPTY_VALUE;
+};
 
-export const formatFullDateTime = (value: Date | string): string => formatDateTimeInIst(value);
-
-export const getInitials = (value: string): string =>
-  value
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
+export const formatFullDateTime = (value: DateInput): string => {
+  const date = toValidDate(value);
+  return date ? formatDateTimeInIst(date) : EMPTY_VALUE;
+};
 
 export const clampPage = (value: string | undefined): number => {
   const n = parseInt(value ?? '1', 10);
@@ -47,13 +58,8 @@ export const clampLimit = (value: string | undefined, max = 100): number => {
   return Math.min(n, max);
 };
 
-export const isValidObjectId = (value: string): boolean =>
-  /^[a-f\d]{24}$/i.test(value) || /^\d+$/.test(value);
+// The backend calls findById / new ObjectId on these and answers 500 for anything else.
+export const isValidObjectId = (value: string): boolean => /^[a-f\d]{24}$/i.test(value);
 
-export const truncateMiddle = (value: string, start = 8, end = 4): string => {
-  if (value.length <= start + end + 3) {
-    return value;
-  }
-
-  return `${value.slice(0, start)}...${value.slice(-end)}`;
-};
+// The backend feeds search straight into a Mongo $regex; escape it so "(" or "+" match literally.
+export const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

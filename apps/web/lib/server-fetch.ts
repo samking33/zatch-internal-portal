@@ -26,6 +26,16 @@ const isRetriableFetchError = (error: unknown): boolean => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export class UpstreamError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'UpstreamError';
+    this.status = status;
+  }
+}
+
 export const getServerSession = async (): Promise<{
   accessToken: string;
   user: AdminSessionUser;
@@ -90,7 +100,7 @@ export const serverFetch = async <T = unknown>(
   const payload = await parseJsonResponse(response);
 
   if (!response.ok || payload.success === false) {
-    throw new Error(getApiErrorMessage(payload, 'Request failed'));
+    throw new UpstreamError(getApiErrorMessage(payload, 'Request failed'), response.status);
   }
 
   return {

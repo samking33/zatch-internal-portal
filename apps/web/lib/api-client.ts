@@ -8,14 +8,12 @@ import {
   type SessionLoginData,
 } from './admin-api';
 
-const SESSION_PROXY_URL = '';
 const ADMIN_PROXY_URL = '/api/admin';
 const ORDERS_PROXY_URL = '/api/orders';
-const SHIPPING_PROXY_URL = '/api/shipping';
+const CATEGORY_PROXY_URL = '/api/category';
+const PRODUCT_PROXY_URL = '/api/product';
 
-type ApiClientInit = RequestInit & {
-  requireAuth?: boolean;
-};
+type ApiClientInit = RequestInit;
 
 const normalizeProxyPath = (prefixPattern: RegExp) => (path: string): string => {
   const trimmedPath = path.trim();
@@ -38,7 +36,8 @@ const createProxyClient = (proxyUrl: string, prefixPattern: RegExp) => {
   return async <T = unknown>(path: string, init: ApiClientInit = {}): Promise<ApiSuccessResponse<T>> => {
     const headers = new Headers(init.headers);
 
-    if (init.body && !headers.has('Content-Type')) {
+    // FormData needs the browser to set multipart Content-Type with its boundary.
+    if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -63,14 +62,15 @@ const createProxyClient = (proxyUrl: string, prefixPattern: RegExp) => {
 
 export const apiClient = createProxyClient(ADMIN_PROXY_URL, /^\/?api\/v1\/admin\/?/i);
 export const ordersApiClient = createProxyClient(ORDERS_PROXY_URL, /^\/?api\/v1\/orders\/?/i);
-export const shippingApiClient = createProxyClient(SHIPPING_PROXY_URL, /^\/?api\/v1\/shipping\/?/i);
+export const categoryApiClient = createProxyClient(CATEGORY_PROXY_URL, /^\/?api\/v1\/category\/?/i);
+export const productApiClient = createProxyClient(PRODUCT_PROXY_URL, /^\/?api\/v1\/product\/?/i);
 
 export const loginWithPassword = async (
   phone: string,
   countryCode: string,
   password: string,
 ): Promise<SessionLoginData> => {
-  const response = await fetch(`${SESSION_PROXY_URL}/api/session/login`, {
+  const response = await fetch('/api/session/login', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
